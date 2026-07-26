@@ -1,0 +1,11 @@
+[
+  {
+    "code":         "REPLACE_WITH_REAL_CODE",
+    "version":      1,
+    "productId":    "tuvi.questions.full",
+    "maxUses":      100,
+    "perUserLimit": 1,
+    "validFrom":    null,
+    "expiresAt":    null
+  }
+]

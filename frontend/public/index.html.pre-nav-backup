@@ -1,0 +1,1630 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tử Vi · Lịch Vạn Niên</title>
+  <link rel="manifest" href="/app/manifest.json" />
+  <link rel="apple-touch-icon" href="/app/icon-192.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Tử Vi" />
+  <meta name="theme-color" content="#1a1208" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,700;0,800;0,900;1,500;1,600&family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="almanac.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <style>
+    html, body { margin: 0; padding: 0; min-height: 100%; }
+    body {
+      background: radial-gradient(120% 90% at 50% 0%, #2a2018 0%, #181210 55%, #0d0a08 100%);
+      font-family: 'Be Vietnam Pro', system-ui, sans-serif;
+      padding-bottom: 32px;
+    }
+    .app-wrap { max-width: 430px; margin: 0 auto; }
+    .almanac-root .scene { padding-top: 28px; }
+    #boot { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+      color:#b58836; font-family:'Playfair Display',serif; font-size:22px; letter-spacing:.1em; }
+    /* Reading prose in scrollable box */
+    .reading-scroll { max-height: 55vh; overflow-y: auto; padding-right: 4px; }
+    .reading-scroll::-webkit-scrollbar { width: 4px; }
+    .reading-scroll::-webkit-scrollbar-track { background: transparent; }
+    .reading-scroll::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--gold) 40%, transparent); border-radius: 99px; }
+    /* Info loading overlay */
+    .info-loading {
+      position: absolute; inset: 0; background: rgba(242,230,203,.88); backdrop-filter: blur(4px);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      border-radius: var(--radius); z-index: 10;
+    }
+    /* Error box */
+    .err-box {
+      background: color-mix(in srgb, #8c1d1d 15%, var(--card));
+      border: 1px solid color-mix(in srgb, #8c1d1d 40%, transparent);
+      border-radius: var(--radius); padding: 12px 14px; margin-top: 14px;
+      font-size: 13px; color: var(--ink);
+    }
+    /* Bottom nav */
+    .bottom-nav { display:flex; gap:0; border-top:1px solid var(--gold-line); background:var(--paper); position:sticky; bottom:0; z-index:20; margin:0 -20px; border-radius:0 0 var(--radius) var(--radius); }
+    .bnav-btn { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; padding:10px 4px 8px; background:none; border:none; cursor:pointer; font-size:9px; font-family:var(--font-ui); font-weight:600; color:var(--ink-soft); letter-spacing:.08em; text-transform:uppercase; transition:color .15s; }
+    .bnav-btn.on { color:var(--red); }
+    .bnav-btn:hover { color:var(--gold); }
+    /* Almanac card */
+    .alm-card { background:var(--card); border:1px solid var(--gold-line); border-radius:var(--radius); padding:14px 16px; margin-bottom:14px; }
+    .alm-badge { display:inline-flex; align-items:center; gap:5px; background:color-mix(in srgb,var(--red) 12%,var(--card)); border:1px solid color-mix(in srgb,var(--red) 30%,transparent); border-radius:99px; padding:3px 10px 3px 7px; font-size:11px; font-family:var(--font-ui); font-weight:700; color:var(--red); }
+    .alm-badge.good { background:color-mix(in srgb,#2d7c1d 12%,var(--card)); border-color:color-mix(in srgb,#2d7c1d 30%,transparent); color:#2d7c1d; }
+    .alm-badge.bad  { background:color-mix(in srgb,#7c1d1d 12%,var(--card)); border-color:color-mix(in srgb,#7c1d1d 30%,transparent); color:#7c1d1d; }
+    .alm-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+    .alm-cell { background:var(--paper); border-radius:10px; padding:10px 12px; }
+    .alm-cell .lbl { font-size:10px; color:var(--ink-soft); font-family:var(--font-ui); font-weight:600; text-transform:uppercase; letter-spacing:.1em; margin-bottom:4px; }
+    .alm-cell .val { font-size:13px; font-weight:700; color:var(--ink); font-family:var(--font-display); }
+    .yi-item { display:inline-flex; align-items:center; gap:5px; padding:4px 10px; background:color-mix(in srgb,#2d7c1d 10%,var(--card)); border:1px solid color-mix(in srgb,#2d7c1d 25%,transparent); border-radius:99px; font-size:12px; font-family:var(--font-ui); font-weight:600; color:#2a5c1a; margin:3px; }
+    .ji-item { display:inline-flex; align-items:center; gap:5px; padding:4px 10px; background:color-mix(in srgb,#8c1d1d 10%,var(--card)); border:1px solid color-mix(in srgb,#8c1d1d 25%,transparent); border-radius:99px; font-size:12px; font-family:var(--font-ui); font-weight:600; color:#7c1d1d; margin:3px; }
+    .hour-dot { display:inline-flex; align-items:center; padding:3px 9px; background:color-mix(in srgb,var(--gold) 15%,var(--card)); border:1px solid color-mix(in srgb,var(--gold) 35%,transparent); border-radius:99px; font-size:11px; font-family:var(--font-ui); font-weight:600; color:var(--gold); margin:2px; }
+    /* Compat */
+    .compat-score { display:flex; flex-direction:column; align-items:center; gap:6px; padding:20px; background:var(--card); border:1px solid var(--gold-line); border-radius:var(--radius); margin-bottom:16px; }
+    .stars-row { display:flex; gap:5px; font-size:20px; }
+    .compat-person { display:flex; align-items:center; gap:10px; background:var(--paper); border-radius:12px; padding:12px 14px; margin-bottom:8px; }
+    .compat-person .zodiac-icon { width:42px; height:42px; border-radius:50%; background:color-mix(in srgb,var(--gold) 15%,var(--card)); border:1.5px solid var(--gold-line); display:flex; align-items:center; justify-content:center; font-size:22px; }
+    /* Dev toolbar */
+    .dev-bar {
+      background: rgba(250,204,21,.12); border: 1px solid rgba(250,204,21,.3);
+      border-radius: 10px; padding: 8px 12px; margin-bottom: 14px;
+      display: flex; align-items: center; gap: 10px; font-size: 12px;
+    }
+    .dev-btn {
+      background: rgba(250,204,21,.2); border: 1px solid rgba(250,204,21,.45);
+      border-radius: 6px; padding: 3px 10px; cursor: pointer; font-size: 11px;
+      color: #fbbf24; font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div id="boot">占 · Tử Vi</div>
+  <div id="root"></div>
+
+  <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script>
+    // PWA: register service worker
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('/app/sw.js').catch(function(){});
+      });
+    }
+    // Capture Android/Chrome install prompt as early as possible
+    window._pwaPrompt = null;
+    window.addEventListener('beforeinstallprompt', function(e) {
+      e.preventDefault();
+      window._pwaPrompt = e;
+      // Notify HomeScreen if already mounted
+      window.dispatchEvent(new Event('pwa-installable'));
+    });
+  </script>
+
+  <!-- ============ KIT: icons, ornaments, data ============ -->
+  <script type="text/babel">
+  const I = {
+    palm: (p={}) => (
+      <svg viewBox="0 0 24 24" width={p.s||22} height={p.s||22} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M7 11V5.5a1.3 1.3 0 0 1 2.6 0V10"/><path d="M9.6 10V4.3a1.3 1.3 0 0 1 2.6 0V10"/>
+        <path d="M12.2 10V5a1.3 1.3 0 0 1 2.6 0v6"/><path d="M14.8 11V7a1.3 1.3 0 0 1 2.6 0v6.5c0 3.6-2.4 6.5-6 6.5-2.2 0-3.7-.9-4.8-2.6L4 14.4a1.3 1.3 0 0 1 2.2-1.4l.8 1.1"/>
+      </svg>
+    ),
+    face: (p={}) => (
+      <svg viewBox="0 0 24 24" width={p.s||22} height={p.s||22} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1"/><circle cx="15" cy="10" r="1"/>
+        <path d="M12 11v3"/><path d="M9.5 16c1.6 1.2 3.4 1.2 5 0"/>
+      </svg>
+    ),
+    camera: (p={}) => (
+      <svg viewBox="0 0 24 24" width={p.s||20} height={p.s||20} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 8h3l1.4-2h7.2L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/>
+        <circle cx="12" cy="13" r="3.4"/>
+      </svg>
+    ),
+    calendar: (p={}) => (
+      <svg viewBox="0 0 24 24" width={p.s||20} height={p.s||20} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/>
+        <path d="M7.5 13h3v3h-3z" fill="currentColor" stroke="none"/>
+      </svg>
+    ),
+    clock: (p={}) => (
+      <svg viewBox="0 0 24 24" width={p.s||20} height={p.s||20} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>
+      </svg>
+    ),
+    male: (p={}) => (
+      <svg viewBox="0 0 24 24" width={p.s||18} height={p.s||18} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="10" cy="14" r="5"/><path d="M14 10l5-5m0 0h-4m4 0v4"/>
+      </svg>
+    ),
+    female: (p={}) => (
+      <svg viewBox="0 0 24 24" width={p.s||18} height={p.s||18} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="9" r="5"/><path d="M12 14v7m-3-3h6"/>
+      </svg>
+    ),
+    arrow: (p={}) => (
+      <svg viewBox="0 0 24 24" width={p.s||18} height={p.s||18} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M5 12h14m-6-6l6 6-6 6"/>
+      </svg>
+    ),
+    chevR: (p={}) => (
+      <svg viewBox="0 0 24 24" width={p.s||16} height={p.s||16} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M9 5l7 7-7 7"/>
+      </svg>
+    ),
+    chevD: (p={}) => (
+      <svg viewBox="0 0 24 24" width={p.s||16} height={p.s||16} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M5 9l7 7 7-7"/>
+      </svg>
+    ),
+    star: (p={}) => (
+      <svg viewBox="0 0 24 24" width={p.s||18} height={p.s||18} fill="currentColor">
+        <path d="M12 2.5l2 6.2h6.5l-5.2 3.8 2 6.3-5.3-3.9-5.3 3.9 2-6.3L3.5 8.7H10z"/>
+      </svg>
+    ),
+    scroll: (p={}) => (
+      <svg viewBox="0 0 24 24" width={p.s||18} height={p.s||18} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 0 2 2H8a2 2 0 0 1-2-2V4z"/><path d="M6 4a2 2 0 0 0-2 2v1h2M9 9h7M9 13h7"/>
+      </svg>
+    ),
+    speaker: (p={}) => (
+      <svg viewBox="0 0 24 24" width={p.s||18} height={p.s||18} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/>
+      </svg>
+    ),
+    download: (p={}) => (
+      <svg viewBox="0 0 24 24" width={p.s||18} height={p.s||18} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 4v10m0 0l-4-4m4 4l4-4M5 19h14"/>
+      </svg>
+    ),
+    heart: (p={}) => (
+      <svg viewBox="0 0 24 24" width={p.s||18} height={p.s||18} fill="currentColor">
+        <path d="M12 21.3C10.7 20.4 3 15.2 3 9.5 3 6.4 5.4 4 8.5 4c1.7 0 3.2.8 4.1 2 1-.8 2.3-1.5 3.9-1.5 3.1 0 4.5 2.4 4.5 5 0 5.7-7.7 10.9-9 11.8z"/>
+      </svg>
+    ),
+    ring: (p={}) => (
+      <svg viewBox="0 0 24 24" width={p.s||18} height={p.s||18} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <circle cx="12" cy="12" r="8"/><path d="M9 12a3 3 0 0 0 6 0"/><path d="M9 12h6"/>
+      </svg>
+    ),
+    book: (p={}) => (
+      <svg viewBox="0 0 24 24" width={p.s||18} height={p.s||18} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 4h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4V4z"/><path d="M20 4h-7a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h7V4z"/>
+      </svg>
+    ),
+    spinner: (p={}) => (
+      <svg viewBox="0 0 24 24" width={p.s||18} height={p.s||18} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+           style={{animation:"spin 1s linear infinite"}}>
+        <path d="M12 3a9 9 0 1 0 9 9"/>
+        <style>{`@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}`}</style>
+      </svg>
+    ),
+  };
+
+  function Seal({ han, lg, red }) {
+    return (
+      <span className={"seal" + (lg ? " lg" : "") + (red ? " red" : "")}>
+        <span className="seal-han">{han}</span>
+      </span>
+    );
+  }
+
+  function Corners() {
+    return (<><span className="corner tl"/><span className="corner tr"/><span className="corner bl"/><span className="corner br"/></>);
+  }
+
+  function Flourish() {
+    return <div className="divider-flourish"><span className="diamond" /></div>;
+  }
+
+  function Steps({ current }) {
+    return (
+      <div className="steps">
+        {[1,2,3].map((n, i) => (
+          <React.Fragment key={n}>
+            <span className={"step-dot " + (current > n ? "done" : current === n ? "on" : "")}>{n}</span>
+            {i < 2 && <span className={"step-line " + (current > n ? "fill" : "")} />}
+          </React.Fragment>
+        ))}
+      </div>
+    );
+  }
+
+  const CANH = [
+    ["Tý","23–01"],["Sửu","01–03"],["Dần","03–05"],["Mão","05–07"],
+    ["Thìn","07–09"],["Tỵ","09–11"],["Ngọ","11–13"],["Mùi","13–15"],
+    ["Thân","15–17"],["Dậu","17–19"],["Tuất","19–21"],["Hợi","21–23"],
+  ];
+
+  const PALACE_HAN = {
+    "Mệnh":"命","Phụ Mẫu":"父","Phúc Đức":"福","Điền Trạch":"田",
+    "Quan Lộc":"官","Nô Bộc":"僕","Thiên Di":"遷","Tật Ách":"疾",
+    "Tài Bạch":"財","Tử Tức":"子","Phu Thê":"妻","Huynh Đệ":"兄",
+  };
+
+  const LOADING_MSGS = [
+    "Đại sư đang chiêm tinh bản mệnh…",
+    "Giải mã các vì sao trong Cung Mệnh…",
+    "Luận tương tác Cung Thân và chính tinh…",
+    "Phối hợp chỉ tay với lá số Tử Vi…",
+    "Chiết tính vận hạn theo Ngũ Hành Cục…",
+    "Sắp xếp lời khuyên hóa giải vận số…",
+    "Hoàn thiện bài luận giải cho thân chủ…",
+    "Kiểm tra lần cuối trước khi trao bản…",
+  ];
+
+  function pad(n) { return String(n).padStart(2, "0"); }
+
+  Object.assign(window, { I, Seal, Corners, Flourish, Steps, CANH, PALACE_HAN, LOADING_MSGS, pad });
+  </script>
+
+  <!-- ============ SCREENS: scan + info ============ -->
+  <script type="text/babel">
+  const { useState, useEffect, useRef } = React;
+
+  function PalmOverlay() {
+    return (
+      <svg viewBox="0 0 200 250" preserveAspectRatio="xMidYMid meet"
+           style={{ position:"absolute", inset:0, width:"100%", height:"100%" }}>
+        <path stroke="var(--gold-soft)" strokeWidth="2.2" strokeLinecap="round" fill="none" opacity="0.85" d="M55 95 q40 18 92 8" />
+        <path stroke="var(--gold-soft)" strokeWidth="2.2" strokeLinecap="round" fill="none" opacity="0.85" d="M58 120 q46 26 86 12" />
+        <path stroke="var(--gold-soft)" strokeWidth="2.2" strokeLinecap="round" fill="none" opacity="0.85" d="M70 150 q34 30 30 70" />
+        <path stroke="var(--gold-soft)" strokeWidth="2.2" strokeLinecap="round" fill="none" opacity="0.85" d="M150 95 q-6 60 -28 92" />
+        {[["心",70,108],["智",92,135],["命",128,150]].map(([t,x,y],i)=>(
+          <g key={i}>
+            <rect fill="var(--red)" opacity=".85" x={x-12} y={y-9} width="24" height="14" rx="3" />
+            <text fill="#f6e6c3" fontSize="8" fontWeight="800" fontFamily="var(--font-ui)" x={x} y={y+1} textAnchor="middle">AI</text>
+          </g>
+        ))}
+      </svg>
+    );
+  }
+
+  function FaceOverlay() {
+    const pts = [];
+    for (let r=0;r<6;r++) for (let c=0;c<5;c++){
+      const cx = 100 + (c-2)*22, cy = 70 + r*26;
+      if (Math.abs(c-2) <= (r<2||r>4 ? 1 : 2)) pts.push([cx,cy]);
+    }
+    return (
+      <svg viewBox="0 0 200 250" preserveAspectRatio="xMidYMid meet"
+           style={{ position:"absolute", inset:0, width:"100%", height:"100%" }}>
+        {pts.map(([x,y],i)=> i>0 && i%5!==0 ?
+          <line key={"l"+i} stroke="var(--gold-soft)" strokeWidth="1" opacity="0.6" x1={pts[i-1][0]} y1={pts[i-1][1]} x2={x} y2={y}/> : null)}
+        <path stroke="var(--gold-soft)" strokeWidth="1" opacity="0.6" fill="none" d="M100 60 V200 M70 90 H130 M66 150 H134" />
+        {pts.map(([x,y],i)=><circle key={i} fill="var(--gold)" opacity="0.85" cx={x} cy={y} r="1.7"/>)}
+      </svg>
+    );
+  }
+
+  function ScanScreen({ step, kind, title, han, captions, onNext, onCapture, isDev, onDevSkip }) {
+    const [phase, setPhase] = useState("idle");
+    const [cap, setCap] = useState(0);
+    const [camError, setCamError] = useState("");
+    const videoRef = useRef();
+    const streamRef = useRef();
+    const timers = useRef([]);
+
+    useEffect(() => () => {
+      if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
+      timers.current.forEach(clearTimeout);
+    }, []);
+
+    async function startCam() {
+      setCamError("");
+      // iOS fallback: use file input if getUserMedia unavailable
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        triggerFileInput(); return;
+      }
+      try {
+        const facingMode = kind === "hand" ? "environment" : "user";
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode } });
+        streamRef.current = stream;
+        if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
+        setPhase("live");
+      } catch (e) {
+        // On iOS Safari, getUserMedia may fail in some contexts — fall back to file input
+        if (e.name === "NotAllowedError" || e.name === "PermissionDeniedError") {
+          setCamError("Bị từ chối quyền camera. Vào Cài đặt → Safari → Camera → Cho phép. Hoặc nhấn nút \"Chọn ảnh\" bên dưới để tải ảnh từ máy.");
+        } else {
+          setCamError("Không mở được camera. Nhấn nút \"Chọn ảnh\" bên dưới để tải ảnh từ máy.");
+        }
+        setPhase("error");
+      }
+    }
+
+    function triggerFileInput() {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "image/*";
+      input.capture = kind === "hand" ? "environment" : "user";
+      input.onchange = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          const c = document.createElement("canvas");
+          c.width = img.width; c.height = img.height;
+          c.getContext("2d").drawImage(img, 0, 0);
+          c.toBlob(blob => {
+            const reader = new FileReader();
+            reader.onload = ev => {
+              // Directly process the captured image
+              if (typeof onCapture === "function") onCapture(ev.target.result);
+            };
+            reader.readAsDataURL(blob);
+          }, "image/jpeg", 0.92);
+        };
+        img.src = url;
+      };
+      input.click();
+    }
+
+    function captureAndScan() {
+      const v = videoRef.current;
+      let b64 = "";
+      if (v && v.videoWidth) {
+        const c = document.createElement("canvas");
+        c.width = v.videoWidth; c.height = v.videoHeight;
+        c.getContext("2d").drawImage(v, 0, 0);
+        b64 = c.toDataURL("image/jpeg", 0.9).split(",")[1];
+      }
+      if (onCapture) onCapture(b64);
+      if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
+      setPhase("scanning"); setCap(0);
+      let idx = 0;
+      const ci = setInterval(() => { idx = (idx+1) % captions.length; setCap(idx); }, 1100);
+      timers.current.push(setTimeout(() => { clearInterval(ci); setPhase("done"); }, 3300));
+    }
+
+    return (
+      <div className="scene">
+        {isDev && (
+          <div className="dev-bar">
+            <span style={{ color:"#fbbf24", fontWeight:700 }}>⚙ DEV</span>
+            <button className="dev-btn" onClick={onDevSkip}>Skip →</button>
+          </div>
+        )}
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:18 }}>
+          <span className="kicker">Bước {step} / 3</span>
+          <Steps current={step} />
+        </div>
+        <h2 className="display" style={{ fontSize:25, marginBottom:4 }}>{title}</h2>
+        <p className="subtitle-en" style={{ fontSize:13, marginBottom:16 }}>
+          {kind==="hand" ? "Scan your palm lines" : "Scan your facial features"}
+        </p>
+        <div className="gold-frame" style={{ padding:6, marginBottom:18 }}>
+          <Corners />
+          <div className="viewport">
+            <div className="vp-grid" />
+            <video ref={videoRef} autoPlay playsInline muted
+              style={{ position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"cover",
+                       display:(phase==="live"||phase==="scanning") ? "block" : "none" }} />
+            {(phase==="live"||phase==="scanning") && (kind==="hand" ? <PalmOverlay/> : <FaceOverlay/>)}
+            <div className={"guide "+kind} />
+            <div className="vp-vignette" />
+            {phase==="idle" && (
+              <div style={{ position:"absolute", inset:0, display:"flex", flexDirection:"column",
+                            alignItems:"center", justifyContent:"center", gap:12, color:"var(--gold-soft)" }}>
+                {kind==="hand" ? <I.palm s={46}/> : <I.face s={46}/>}
+                <span style={{ fontFamily:"var(--font-ui)", fontSize:12, letterSpacing:".14em",
+                               textTransform:"uppercase", opacity:.85 }}>
+                  {kind==="hand" ? "Đặt bàn tay vào khung" : "Đưa khuôn mặt vào khung"}
+                </span>
+              </div>
+            )}
+            {phase==="live" && <div className="vp-label"><span className="dot"/>Live · {kind==="hand"?"Camera sau":"Camera trước"}</div>}
+            {phase==="scanning" && (
+              <div className="scan-overlay">
+                <div className="scan-bar" />
+                <div className="scan-caption">{captions[cap]}</div>
+              </div>
+            )}
+            {phase==="error" && (
+              <div style={{ position:"absolute", inset:0, display:"flex", flexDirection:"column",
+                            alignItems:"center", justifyContent:"center", gap:12, padding:16,
+                            background:"rgba(20,12,6,.85)", textAlign:"center" }}>
+                <span style={{ fontSize:32 }}>📵</span>
+                <span style={{ fontFamily:"var(--font-ui)", fontSize:13, color:"#f87171", lineHeight:1.5 }}>
+                  {camError}
+                </span>
+              </div>
+            )}
+            {phase==="done" && (
+              <div style={{ position:"absolute", inset:0, display:"flex", flexDirection:"column",
+                            alignItems:"center", justifyContent:"center", gap:10, background:"rgba(20,12,6,.55)" }}>
+                <Seal han={han} lg />
+                <span style={{ fontFamily:"var(--font-display)", color:"var(--gold-soft)", fontSize:16, fontWeight:700 }}>
+                  Hoàn tất truy quét
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+        {phase==="idle" && <button className="btn btn-ghost" onClick={startCam}><I.camera s={18}/> Bật máy ảnh</button>}
+        {phase==="error" && (
+          <div style={{display:"flex",flexDirection:"column",gap:10,width:"100%"}}>
+            <button className="btn btn-gold" onClick={triggerFileInput}>📁 Chọn ảnh từ máy</button>
+            <button className="btn btn-ghost" onClick={() => { setCamError(""); setPhase("idle"); }}><I.camera s={18}/> Thử lại camera</button>
+          </div>
+        )}
+        {phase==="live" && <button className="btn btn-primary" onClick={captureAndScan}><I.camera s={18}/> Chụp &amp; Truy Quét</button>}
+        {phase==="scanning" && <button className="btn btn-primary" disabled>Đang phân tích…</button>}
+        {phase==="done" && (
+          <button className="btn btn-primary" onClick={onNext}>
+            {step===1 ? "Tiếp tục — Quét khuôn mặt" : "Nhập ngày sinh để lập lá số"} <I.arrow s={18}/>
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  /* ===== Wheel picker ===== */
+  function Wheel({ items, value, onChange }) {
+    const ref = useRef();
+    const settle = useRef(null);
+    useEffect(() => {
+      const el = ref.current; if (!el) return;
+      requestAnimationFrame(() => { el.scrollTop = value * 36; });
+    }, []);
+    function onScroll() {
+      clearTimeout(settle.current);
+      settle.current = setTimeout(() => {
+        const idx = Math.max(0, Math.min(items.length-1, Math.round(ref.current.scrollTop / 36)));
+        ref.current.scrollTo({ top: idx * 36, behavior: "smooth" });
+        if (idx !== value) onChange(idx);
+      }, 90);
+    }
+    return (
+      <div className="wheel" ref={ref} onScroll={onScroll}>
+        <div className="wheel-pad" />
+        {items.map((it, i) => (
+          <div key={i} className={"wheel-item " + (i===value ? "sel" : "")}>{it}</div>
+        ))}
+        <div className="wheel-pad" />
+      </div>
+    );
+  }
+
+  function DateModal({ value, onClose, onSave }) {
+    const years = []; for (let y=2015; y>=1930; y--) years.push(y);
+    const months = Array.from({length:12}, (_,i)=>i+1);
+    const [d, setD] = useState(value.d - 1);
+    const [m, setM] = useState(value.m - 1);
+    const [y, setY] = useState(Math.max(0, years.indexOf(value.y)));
+    const dim = new Date(years[y], m+1, 0).getDate();
+    const days = Array.from({length:dim}, (_,i)=>i+1);
+    const dd = Math.min(d, dim-1);
+    return (
+      <div className="modal-overlay" onClick={onClose}>
+        <div className="modal-sheet" onClick={e=>e.stopPropagation()}>
+          <div className="modal-grip" />
+          <div style={{ textAlign:"center", marginBottom:10 }}>
+            <span className="kicker">Chọn ngày sinh</span>
+            <p className="display" style={{ fontSize:18, marginTop:6 }}>Ngày · Tháng · Năm</p>
+          </div>
+          <div className="wheels">
+            <div><div className="wheel-cap">Ngày</div><Wheel items={days} value={dd} onChange={setD} /></div>
+            <div><div className="wheel-cap">Tháng</div><Wheel items={months} value={m} onChange={setM} /></div>
+            <div><div className="wheel-cap">Năm</div><Wheel items={years} value={y} onChange={setY} /></div>
+            <div className="wheel-window" />
+          </div>
+          <button className="btn btn-primary" style={{ marginTop:12 }}
+            onClick={() => onSave({ d:days[dd], m:months[m], y:years[y] })}>
+            Xác nhận
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  function HourModal({ value, onClose, onSave }) {
+    return (
+      <div className="modal-overlay" onClick={onClose}>
+        <div className="modal-sheet" onClick={e=>e.stopPropagation()}>
+          <div className="modal-grip" />
+          <div style={{ textAlign:"center", marginBottom:14 }}>
+            <span className="kicker">Chọn giờ sinh</span>
+            <p className="display" style={{ fontSize:18, marginTop:6 }}>Mười Hai Canh Giờ</p>
+          </div>
+          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:9 }}>
+            {CANH.map((c,i) => (
+              <button key={i} className="gender-opt" style={{ flexDirection:"column", gap:2, padding:"11px 4px",
+                ...(i===value ? { borderColor:"var(--gold-line)", color:"var(--red)",
+                  background:"color-mix(in srgb,var(--gold) 12%, var(--card))",
+                  boxShadow:"0 0 0 3px color-mix(in srgb,var(--gold) 16%, transparent)" } : {}) }}
+                onClick={() => onSave(i)}>
+                <span style={{ fontSize:16 }}>{c[0]}</span>
+                <span style={{ fontSize:10, color:"var(--ink-soft)", fontFamily:"var(--font-ui)", fontWeight:500 }}>{c[1]}h</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  function InfoScreen({ birth, setBirth, onSubmit, loading, isDev, onDevAutoFill }) {
+    const [modal, setModal] = useState(null);
+    const dateStr = birth.date ? `${pad(birth.date.d)} / ${pad(birth.date.m)} / ${birth.date.y}` : null;
+    const ready = birth.date && birth.hour != null && birth.gender;
+    return (
+      <div className="scene" style={{ position:"relative" }}>
+        {isDev && (
+          <div className="dev-bar">
+            <span style={{ color:"#fbbf24", fontWeight:700 }}>⚙ DEV</span>
+            <button className="dev-btn" onClick={onDevAutoFill}>Auto-fill + Lập lá số</button>
+          </div>
+        )}
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:18 }}>
+          <span className="kicker">Bước 3 / 3</span>
+          <Steps current={3} />
+        </div>
+        <h2 className="display" style={{ fontSize:25, marginBottom:4 }}>An Sao Lập Số</h2>
+        <p className="subtitle-en" style={{ fontSize:13, marginBottom:20 }}>Enter your birth details</p>
+
+        <label className="field-label">Ngày sinh (dương lịch)</label>
+        <button className={"field " + (dateStr?"":"placeholder") + (modal==="date"?" active":"")}
+          onClick={() => setModal("date")} style={{ marginBottom:18 }}>
+          <span>{dateStr || "Chạm để chọn ngày sinh"}</span>
+          <span className="field-ico"><I.calendar s={20}/></span>
+        </button>
+
+        <label className="field-label">Giờ sinh</label>
+        <button className={"field " + (birth.hour!=null?"":"placeholder") + (modal==="hour"?" active":"")}
+          onClick={() => setModal("hour")} style={{ marginBottom:18 }}>
+          <span>{birth.hour!=null ? `Giờ ${CANH[birth.hour][0]} · ${CANH[birth.hour][1]}h` : "Chạm để chọn canh giờ"}</span>
+          <span className="field-ico"><I.clock s={20}/></span>
+        </button>
+
+        <label className="field-label">Giới tính</label>
+        <div className="gender-grid" style={{ marginBottom:26 }}>
+          <button className={"gender-opt " + (birth.gender==="male"?"sel":"")}
+            onClick={() => setBirth(b=>({...b,gender:"male"}))}>
+            <span className="g-ico"><I.male s={18}/></span> Nam
+          </button>
+          <button className={"gender-opt " + (birth.gender==="female"?"sel":"")}
+            onClick={() => setBirth(b=>({...b,gender:"female"}))}>
+            <span className="g-ico"><I.female s={18}/></span> Nữ
+          </button>
+        </div>
+
+        <button className="btn btn-primary" disabled={!ready || loading} onClick={onSubmit}>
+          {loading ? <><I.spinner s={16}/> Đang lập lá số…</> : <><I.star s={16}/> Xem Lá Số Tử Vi</>}
+        </button>
+        <p className="note" style={{ marginTop:12 }}>Lá số được lập theo Tử Vi Đẩu Số · iztro</p>
+
+        {modal==="date" && <DateModal value={birth.date||{d:15,m:5,y:1990}} onClose={()=>setModal(null)}
+          onSave={v=>{setBirth(b=>({...b,date:v}));setModal(null);}} />}
+        {modal==="hour" && <HourModal value={birth.hour??4} onClose={()=>setModal(null)}
+          onSave={i=>{setBirth(b=>({...b,hour:i}));setModal(null);}} />}
+      </div>
+    );
+  }
+
+  Object.assign(window, { ScanScreen, InfoScreen, PalmOverlay, FaceOverlay, DateModal, HourModal });
+  </script>
+
+  <!-- ============ SCREENS2: home, chart, reading, loader ============ -->
+  <script type="text/babel">
+  const { useState: useState2, useEffect: useEffect2, useRef: useRef2 } = React;
+
+  function HomeScreen({ onStart, onAlmanac, onCompat }) {
+    const today = new Date();
+    const dayName = ["Chủ Nhật","Thứ Hai","Thứ Ba","Thứ Tư","Thứ Năm","Thứ Sáu","Thứ Bảy"][today.getDay()];
+    const [alm, setAlm] = useState2(null);
+    const [installMode, setInstallMode] = useState2(null); // 'android'|'ios'|null
+    const [iosTipDismissed, setIosTipDismissed] = useState2(false);
+
+    useEffect2(() => {
+      fetch('/api/almanac/date')
+        .then(r => r.json()).then(j => { if (j.success) setAlm(j.data); }).catch(()=>{});
+    }, []);
+
+    useEffect2(() => {
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+      if (isStandalone) return;
+      const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      if (window._pwaPrompt) { setInstallMode('android'); return; }
+      if (isIOS) { setInstallMode('ios'); return; }
+      // Listen in case prompt fires after mount (e.g. on first load)
+      function onInstallable() { setInstallMode('android'); }
+      window.addEventListener('pwa-installable', onInstallable);
+      return () => window.removeEventListener('pwa-installable', onInstallable);
+    }, []);
+
+    function handleInstallAndroid() {
+      if (!window._pwaPrompt) return;
+      window._pwaPrompt.prompt();
+      window._pwaPrompt.userChoice.then(() => { window._pwaPrompt = null; setInstallMode(null); });
+    }
+    return (
+      <div className="scene" style={{ paddingTop:28 }}>
+        <div className="gold-frame cover-frame">
+          <Corners />
+          <div className="hero">
+            <img className="hero-img" src="assets/hero.png" alt="Lịch Vạn Niên Tử Vi" />
+            <span className="hero-tag">★ Lịch Vạn Niên · Tử Vi ★</span>
+            <div className="hero-fade" />
+          </div>
+          <div className="cover-body">
+            <h1 className="display" style={{ fontSize:37, lineHeight:1.02, margin:"0 0 1px" }}>
+              QUÉT &amp; <span className="accent">GIẢI MÃ</span>
+            </h1>
+            <h1 className="display" style={{ fontSize:27, lineHeight:1, color:"var(--ink)", margin:"0 0 9px" }}>NHÂN TƯỚNG</h1>
+            <p className="subtitle-en" style={{ fontSize:14 }}>Scan &amp; Unlock Your Destiny</p>
+            <div style={{ marginTop:11 }}><Flourish /></div>
+            <p className="note" style={{ marginTop:10 }}>
+              Hôm nay · {dayName}, {today.getDate()}/{today.getMonth()+1}
+              {alm ? ` · ${alm.dayGanZhi} · ${alm.zhiXing.vi}` : ' — Đang tải lịch…'}
+            </p>
+          </div>
+        </div>
+
+        {/* Almanac quick-card */}
+        {alm && (
+          <div className="alm-card" style={{ cursor:'pointer' }} onClick={onAlmanac}>
+            <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:8 }}>
+              <span className="kicker" style={{ fontSize:10 }}>
+                Âm Lịch · {alm.lunarDate}
+                <span style={{ opacity:.55, marginLeft:6 }}>({new Date().toLocaleDateString('vi-VN',{day:'numeric',month:'numeric'})} DL)</span>
+              </span>
+              <span className={`alm-badge ${alm.zhiXing.luck==='Rất tốt'?'good':alm.zhiXing.luck==='Xấu'?'bad':''}`}>
+                {alm.zhiXing.vi} · {alm.zhiXing.luck}
+              </span>
+            </div>
+            <div style={{ display:'flex', flexWrap:'wrap', gap:0, marginBottom:6 }}>
+              {alm.yi.slice(0,4).map((s,i)=><span key={i} className="yi-item">✓ {s}</span>)}
+            </div>
+            <div style={{ display:'flex', flexWrap:'wrap', gap:0 }}>
+              {alm.ji.slice(0,3).map((s,i)=><span key={i} className="ji-item">✗ {s}</span>)}
+            </div>
+            <p className="note" style={{ marginTop:8, fontSize:11 }}>Chạm để xem đầy đủ Lịch Vạn Niên →</p>
+          </div>
+        )}
+
+        <div className="feature-row">
+          <div className="feature">
+            <div className="feature-head"><I.palm s={15}/> CHỈ TAY AI</div>
+            <div className="feature-img"><img src="assets/palm.png" alt="Chỉ tay AI" /></div>
+            <p className="note" style={{ fontSize:11, marginTop:9 }}>Phân tích đường chỉ tay &amp; vân tay vận mệnh</p>
+          </div>
+          <div className="feature">
+            <div className="feature-head"><I.face s={15}/> KHUÔN MẶT AI</div>
+            <div className="feature-img"><img src="assets/face.png" alt="Khuôn mặt AI" /></div>
+            <p className="note" style={{ fontSize:11, marginTop:9 }}>Luận tướng pháp ngũ quan &amp; thần thái</p>
+          </div>
+        </div>
+
+        <button className="btn btn-primary" style={{ marginTop:14 }} onClick={onStart}>
+          <I.star s={16}/> Khai Mở Vận Mệnh Tử Vi <I.arrow s={18}/>
+        </button>
+        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10, marginTop:10 }}>
+          <button className="btn btn-gold btn-sm" onClick={onAlmanac}>
+            <I.book s={15}/> Lịch Vạn Niên
+          </button>
+          <button className="btn btn-gold btn-sm" onClick={onCompat}>
+            <I.heart s={15}/> Sánh Đôi
+          </button>
+        </div>
+        <p className="note" style={{ marginTop:10 }}>Chỉ tay · Coi tướng · Tử Vi Đẩu Số · Lịch Vạn Niên</p>
+
+        {/* PWA Install Banner — Android */}
+        {installMode === 'android' && (
+          <div style={{ marginTop:14, background:'color-mix(in srgb,var(--gold) 10%,var(--card))', border:'1px solid var(--gold-line)', borderRadius:12, padding:'11px 14px', display:'flex', alignItems:'center', gap:12 }}>
+            <span style={{ fontSize:26, lineHeight:1 }}>📲</span>
+            <div style={{ flex:1, minWidth:0 }}>
+              <div style={{ fontFamily:'var(--font-ui)', fontWeight:700, fontSize:13, color:'var(--ink)', marginBottom:2 }}>Thêm vào màn hình chính</div>
+              <div className="note" style={{ fontSize:11 }}>Dùng nhanh hơn — không cần mở trình duyệt</div>
+            </div>
+            <button className="btn btn-gold btn-sm" style={{ padding:'6px 14px', whiteSpace:'nowrap' }} onClick={handleInstallAndroid}>Cài đặt</button>
+          </div>
+        )}
+
+        {/* PWA Install Banner — iOS */}
+        {installMode === 'ios' && !iosTipDismissed && (
+          <div style={{ marginTop:14, background:'color-mix(in srgb,var(--gold) 10%,var(--card))', border:'1px solid var(--gold-line)', borderRadius:12, padding:'12px 14px', position:'relative' }}>
+            <button onClick={() => setIosTipDismissed(true)}
+              style={{ position:'absolute', top:8, right:10, background:'none', border:'none', color:'var(--ink-soft)', fontSize:18, cursor:'pointer', lineHeight:1, padding:'2px 4px' }}>×</button>
+            <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:8 }}>
+              <span style={{ fontSize:22 }}>📲</span>
+              <div style={{ fontFamily:'var(--font-ui)', fontWeight:700, fontSize:13, color:'var(--ink)' }}>Thêm vào màn hình chính (iOS)</div>
+            </div>
+            <div style={{ display:'flex', flexDirection:'column', gap:6 }}>
+              {[
+                ['1', '⬆', 'Nhấn nút Chia sẻ (Share) ở thanh dưới'],
+                ['2', '＋', 'Chọn "Add to Home Screen"'],
+                ['3', '✓', 'Nhấn "Add" — xong!'],
+              ].map(([n, ico, txt]) => (
+                <div key={n} style={{ display:'flex', alignItems:'center', gap:8 }}>
+                  <span style={{ width:22, height:22, borderRadius:'50%', background:'var(--gold)', color:'#1a1208', display:'flex', alignItems:'center', justifyContent:'center', fontSize:11, fontWeight:800, flexShrink:0 }}>{n}</span>
+                  <span style={{ fontSize:16, flexShrink:0 }}>{ico}</span>
+                  <span className="note" style={{ fontSize:12 }}>{txt}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function ChartScreen({ birth, ziweiData, onReading }) {
+    if (!ziweiData) return null;
+    const { summary, rawAstrolabe } = ziweiData;
+    const palaces = rawAstrolabe?.palaces || [];
+    const dob = birth.date ? `${pad(birth.date.d)}/${pad(birth.date.m)}/${birth.date.y}` : "—";
+    const menhStars = (summary.menh?.majorStars||[]).map(s=>s.name).join(", ") || "—";
+    const thanStars = (summary.than?.majorStars||[]).map(s=>s.name).join(", ") || "—";
+    return (
+      <div className="scene">
+        <div style={{ textAlign:"center", marginBottom:16 }}>
+          <span className="kicker" style={{ justifyContent:"center" }}>Lá Số Tử Vi Đẩu Số</span>
+          <h2 className="display" style={{ fontSize:26, margin:"8px 0 2px" }}>Thiên Bàn Mệnh Số</h2>
+          <p className="note">{birth.gender==="female"?"Nữ mệnh":"Nam mệnh"} · {dob} · Giờ {birth.hour!=null?CANH[birth.hour][0]:"—"}</p>
+        </div>
+
+        <div className="card-cream framed" style={{ padding:16, marginBottom:14 }}>
+          <div className="summary-grid">
+            <div className="summary-stat"><div className="lbl">Bản mệnh</div><div className="val">{summary.soul||"—"}</div></div>
+            <div className="summary-stat"><div className="lbl">Ngũ hành cục</div><div className="val">{summary.fiveElementsClass||"—"}</div></div>
+          </div>
+          <div className="hairline" style={{ margin:"14px 0" }} />
+          <div style={{ display:"flex", gap:14, flexWrap:"wrap" }}>
+            <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+              <Seal han="命" />
+              <div>
+                <div style={{ fontSize:10, color:"var(--ink-soft)", textTransform:"uppercase", letterSpacing:".1em" }}>Cung Mệnh</div>
+                <div style={{ fontFamily:"var(--font-display)", fontWeight:700, color:"var(--red)", fontSize:13 }}>
+                  {summary.menh?.name||"—"} · {menhStars}
+                </div>
+              </div>
+            </div>
+            <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+              <Seal han="身" red />
+              <div>
+                <div style={{ fontSize:10, color:"var(--ink-soft)", textTransform:"uppercase", letterSpacing:".1em" }}>Cung Thân</div>
+                <div style={{ fontFamily:"var(--font-display)", fontWeight:700, color:"var(--red)", fontSize:13 }}>
+                  {summary.than?.name||"—"} · {thanStars}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p className="field-label" style={{ marginBottom:8 }}>Mười Hai Cung</p>
+        <div className="laso">
+          <div className="laso-center">
+            <Seal han="紫" lg />
+            <div style={{ fontFamily:"var(--font-display)", fontWeight:800, color:"var(--red)", fontSize:15, marginTop:4 }}>Tử Vi</div>
+            <div className="note" style={{ fontSize:9, lineHeight:1.4 }}>{summary.fiveElementsClass||""}</div>
+          </div>
+          {palaces.map((p, i) => {
+            const role = p.isOriginalPalace ? "menh" : p.isBodyPalace ? "than" : "";
+            const han = PALACE_HAN[p.name] || "宮";
+            const stars = p.majorStars || [];
+            return (
+              <div key={i} className={"cung " + role}>
+                {role==="menh" && <span className="cung-badge menh">MỆNH</span>}
+                {role==="than" && <span className="cung-badge than">THÂN</span>}
+                <div className="cung-top">
+                  <Seal han={han} />
+                  <span className="cung-branch">{p.earthlyBranch}</span>
+                </div>
+                <div className="cung-name" style={{ marginTop:4 }}>{p.name}</div>
+                <div className="cung-stars">
+                  {stars.slice(0,2).map((s,j)=>(
+                    <span key={j} className="cung-star major">{s.name}</span>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <button className="btn btn-primary" style={{ marginTop:18 }} onClick={onReading}>
+          <I.scroll s={18}/> Xem Luận Giải Vận Mệnh <I.arrow s={18}/>
+        </button>
+        <p className="note" style={{ marginTop:10 }}>Chạm vào mỗi cung để xem chi tiết các sao</p>
+      </div>
+    );
+  }
+
+  function ReadingLoader() {
+    const [i, setI] = useState2(0);
+    useEffect2(() => {
+      const t = setInterval(() => setI(x=>(x+1) % LOADING_MSGS.length), 3500);
+      return () => clearInterval(t);
+    }, []);
+    return (
+      <div className="scene" style={{ display:"flex", flexDirection:"column", alignItems:"center",
+                                      justifyContent:"center", minHeight:"calc(100vh - 52px)" }}>
+        <div style={{ width:72, height:72, borderRadius:"50%",
+                      background:"radial-gradient(circle at 38% 32%, #e7c882, var(--gold))",
+                      boxShadow:"inset 0 0 0 1px #94701f, 0 4px 12px rgba(0,0,0,.3)",
+                      display:"flex", alignItems:"center", justifyContent:"center",
+                      animation:"guidePulse 1.6s ease-in-out infinite" }}>
+          <span style={{ fontFamily:"var(--font-display)", fontWeight:800, fontSize:34, color:"var(--red-dark)" }}>占</span>
+        </div>
+        <div style={{ width:"70%", height:4, borderRadius:99, background:"var(--card-edge)",
+                      overflow:"hidden", margin:"26px 0 16px" }}>
+          <div style={{ height:"100%", background:"linear-gradient(90deg,var(--gold),var(--red))",
+                        animation:"fillBar 60s linear forwards" }} />
+        </div>
+        <p style={{ fontFamily:"var(--font-display)", color:"var(--red)", fontSize:15, fontWeight:700,
+                    textAlign:"center", minHeight:44, padding:"0 16px" }}>{LOADING_MSGS[i]}</p>
+        <p className="note">Đại sư đang chiêm nghiệm — xin giữ tâm an tĩnh</p>
+        <style>{`@keyframes fillBar{from{width:0}to{width:100%}}`}</style>
+      </div>
+    );
+  }
+
+  function ReadingScreen({ readingText, userId, onBack, onStripe, onZaloPay, onOfferCode }) {
+    const [audioUrl, setAudioUrl] = useState2(null);
+    const [ttsState, setTtsState] = useState2("idle"); // idle|loading|done|error
+    const [ttsMsg, setTtsMsg] = useState2("");
+    const [offerCode, setOfferCode] = useState2("");
+    const [offerState, setOfferState] = useState2("idle"); // idle|loading|error
+    const [offerMsg, setOfferMsg] = useState2("");
+    const readingRef = useRef2();
+
+    async function handleApplyCode() {
+      const code = offerCode.trim();
+      if (!code) return;
+      setOfferState("loading"); setOfferMsg("");
+      const result = await onOfferCode(code);
+      // On success the screen unmounts (App navigates to payment-wait)
+      if (result?.error) { setOfferState("error"); setOfferMsg(result.error); }
+    }
+
+    function handleTTS() {
+      if (!window.speechSynthesis) {
+        setTtsState("error"); setTtsMsg("Trình duyệt không hỗ trợ đọc giọng nói."); return;
+      }
+      if (ttsState === "loading") {
+        speechSynthesis.cancel(); setTtsState("idle"); setTtsMsg(""); return;
+      }
+      const utter = new SpeechSynthesisUtterance(readingText || "");
+      utter.lang = "vi-VN"; utter.rate = 0.88;
+      utter.onstart = () => { setTtsState("loading"); setTtsMsg("🔊 Đang đọc... Nhấn lại để dừng"); };
+      utter.onend = () => { setTtsState("done"); setTtsMsg("✅ Đã đọc xong"); };
+      utter.onerror = () => { setTtsState("error"); setTtsMsg("Lỗi đọc giọng nói."); };
+      speechSynthesis.speak(utter);
+    }
+
+    function handlePDF() {
+      const html = (window.marked && marked.parse) ? marked.parse(readingText || "") : (readingText || "");
+      const wrapper = document.createElement('div');
+      wrapper.style.cssText = 'position:absolute;left:-9999px;top:0;width:720px;padding:26px 38px;background:#fff;color:#1a1208;font-family:Georgia,serif;font-size:13.5px;line-height:1.85;';
+      const style = document.createElement('style');
+      style.textContent = `.pdf-prose h2{color:#8b2020;font-size:15px;margin:20px 0 7px;border-bottom:1px solid #e0c87a;padding-bottom:4px;font-family:'Playfair Display',Georgia,serif}.pdf-prose h3{color:#5a3010;font-size:13.5px;margin:13px 0 5px}.pdf-prose p{margin:0 0 9px}.pdf-prose strong{color:#5a2010}.pdf-prose ul,.pdf-prose ol{padding-left:20px;margin:0 0 9px}.pdf-prose li{margin-bottom:3px}`;
+      wrapper.appendChild(style);
+      const inner = document.createElement('div');
+      inner.innerHTML = `<div style="text-align:center;margin-bottom:22px;padding-bottom:14px;border-bottom:2.5px solid #8b2020"><h1 style="font-size:21px;color:#8b2020;margin:0 0 5px;font-family:'Playfair Display',Georgia,serif;letter-spacing:.03em">Luận Giải Vận Mệnh Tổng Hợp</h1><p style="font-size:11px;color:#6b4c1e;margin:0;letter-spacing:.06em">Tử Vi Đẩu Số · Chỉ Tay · Coi Tướng · AI DeepSeek</p></div><div class="pdf-prose">${html}</div><div style="margin-top:28px;padding-top:10px;border-top:1px solid #c9a96e;text-align:center;font-size:10px;color:#8b7355;letter-spacing:.04em">Luận giải bởi AI Tử Vi — ${new Date().toLocaleDateString('vi-VN')}</div>`;
+      wrapper.appendChild(inner);
+      document.body.appendChild(wrapper);
+      html2pdf().set({
+        margin:[14,14,14,14],
+        filename:`luan-giai-van-menh-${new Date().toISOString().slice(0,10)}.pdf`,
+        image:{type:'jpeg',quality:.97},
+        html2canvas:{scale:2,backgroundColor:'#fff',useCORS:true,logging:false},
+        jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},
+        pagebreak:{mode:['avoid-all','css']}
+      }).from(wrapper).save().finally(()=>{ if(wrapper.parentNode) wrapper.parentNode.removeChild(wrapper); });
+    }
+
+    return (
+      <div className="scene">
+        <div style={{ textAlign:"center", marginBottom:18 }}>
+          <span className="kicker" style={{ justifyContent:"center" }}>Kết Quả AI Tổng Hợp</span>
+          <h2 className="display" style={{ fontSize:25, margin:"8px 0 2px" }}>Luận Giải Vận Mệnh</h2>
+          <p className="subtitle-en" style={{ fontSize:13 }}>Your complete destiny reading</p>
+        </div>
+
+        <div className="card-cream" style={{ padding:16 }}>
+          <div ref={readingRef} className="reading-scroll prose"
+            dangerouslySetInnerHTML={{ __html: (window.marked && marked.parse) ? marked.parse(readingText||"") : (readingText||"") }} />
+        </div>
+
+        <div style={{ margin:"22px 0 14px" }}><Flourish /></div>
+
+        <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
+          <button className="btn btn-gold btn-sm" onClick={handleTTS}>
+            <I.speaker s={18}/>
+            {ttsState==="loading" ? "⏹ Dừng đọc" : "🔊 Nghe bản luận giải"}
+          </button>
+          {ttsMsg && <p className="note" style={{ color: ttsState==="error"?"var(--red)":"inherit" }}>{ttsMsg}</p>}
+          <button className="btn btn-ghost btn-sm" onClick={handlePDF}>
+            <I.download s={18}/> Tải xuống bản PDF
+          </button>
+          <button className="btn btn-ghost btn-sm" style={{ borderColor:"#7b2ff7", color:"#c09ef0" }}
+            onClick={() => window.open('/explore/', '_blank')}>
+            🔭 Khám phá chi tiết trên Web
+          </button>
+        </div>
+
+        <div className="card-cream" style={{ padding:16, marginTop:18, textAlign:"center" }}>
+          <p className="note" style={{ marginBottom:12 }}>— Nhận bản luận giải chính thức đầy đủ —<br/>audio giọng đại sư · PDF trang trí · luận chi tiết 10 năm</p>
+          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
+            <button className="btn btn-primary btn-sm" onClick={onStripe}>Stripe · $9.99</button>
+            <button className="btn btn-primary btn-sm"
+              style={{ background:"linear-gradient(180deg,#1a78ff,#0058d8)", color:"#fff",
+                       borderColor:"#0a4fb0", boxShadow:"0 3px 0 #073d88" }}
+              onClick={onZaloPay}>ZaloPay · 99k</button>
+          </div>
+          <div style={{ marginTop:14, paddingTop:12, borderTop:"1px solid var(--gold-line)" }}>
+            <p className="note" style={{ marginBottom:8, fontSize:11 }}>Có mã ưu đãi?</p>
+            <div style={{ display:"flex", gap:8 }}>
+              <input
+                value={offerCode}
+                onChange={e => setOfferCode(e.target.value.toUpperCase())}
+                onKeyDown={e => e.key === "Enter" && handleApplyCode()}
+                placeholder="NHẬP MÃ"
+                maxLength={10}
+                style={{ flex:1, background:"var(--paper)", border:"1.5px solid var(--gold-line)", borderRadius:8, padding:"8px 12px", fontFamily:"var(--font-ui)", fontSize:14, fontWeight:700, color:"var(--ink)", textAlign:"center", letterSpacing:".12em", outline:"none" }}
+              />
+              <button className="btn btn-gold btn-sm" style={{ whiteSpace:"nowrap" }}
+                onClick={handleApplyCode} disabled={offerState==="loading" || !offerCode.trim()}>
+                {offerState==="loading" ? <I.spinner s={15}/> : "Áp dụng"}
+              </button>
+            </div>
+            {offerMsg && (
+              <p className="note" style={{ marginTop:7, color: offerState==="error" ? "var(--red)" : "var(--ink-soft)" }}>
+                {offerMsg}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <button className="btn btn-ghost btn-sm" style={{ marginTop:16 }} onClick={onBack}>← Quay lại lá số</button>
+      </div>
+    );
+  }
+
+  function PaymentWaitScreen() {
+    const [dots, setDots] = useState2('.');
+    useEffect2(() => { const t = setInterval(() => setDots(d => d.length >= 4 ? '.' : d + '.'), 550); return () => clearInterval(t); }, []);
+    return (
+      <div className="scene" style={{ display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', minHeight:'calc(100vh - 52px)', gap:0 }}>
+        <div style={{ width:72, height:72, borderRadius:'50%', background:'radial-gradient(circle at 38% 32%,#e7c882,var(--gold))', boxShadow:'inset 0 0 0 1px #94701f, 0 4px 16px rgba(0,0,0,.35)', display:'flex', alignItems:'center', justifyContent:'center', animation:'guidePulse 1.6s ease-in-out infinite', marginBottom:24 }}>
+          <I.spinner s={30} />
+        </div>
+        <h2 style={{ fontFamily:'var(--font-display)', color:'var(--gold)', fontSize:21, margin:'0 0 10px', textAlign:'center' }}>Thanh toán thành công!</h2>
+        <p style={{ fontFamily:'var(--font-display)', color:'var(--red)', fontSize:15, fontWeight:700, textAlign:'center', padding:'0 24px', margin:'0 0 10px' }}>Đại sư đang chuẩn bị bài luận giải{dots}</p>
+        <p className="note" style={{ textAlign:'center', padding:'0 24px' }}>Quá trình tạo luận giải mất 30–60 giây<br/>Xin giữ tâm an tĩnh và chờ trong giây lát</p>
+      </div>
+    );
+  }
+
+  Object.assign(window, { HomeScreen, ChartScreen, ReadingLoader, ReadingScreen, PaymentWaitScreen });
+  </script>
+
+  <!-- ============ SCREENS3: almanac + compat ============ -->
+  <script type="text/babel">
+  const { useState: useState3, useEffect: useEffect3, useRef: useRef3 } = React;
+
+  const CANH_HOURS = ['Tý (23–01)','Sửu (01–03)','Dần (03–05)','Mão (05–07)','Thìn (07–09)','Tỵ (09–11)','Ngọ (11–13)','Mùi (13–15)','Thân (15–17)','Dậu (17–19)','Tuất (19–21)','Hợi (21–23)'];
+  const CANH_SHORT = ['Tý','Sửu','Dần','Mão','Thìn','Tỵ','Ngọ','Mùi','Thân','Dậu','Tuất','Hợi'];
+
+  /* ===== Almanac Screen ===== */
+  function AlmanacScreen({ onBack }) {
+    const today = new Date();
+    const fmtDate = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    const [selDate, setSelDate] = useState3(fmtDate(today));
+    const [data, setData] = useState3(null);
+    const [loading, setLoading] = useState3(true);
+    const [errMsg, setErrMsg] = useState3('');
+
+    useEffect3(() => {
+      setLoading(true); setErrMsg('');
+      fetch(`/api/almanac/date?date=${selDate}`)
+        .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+        .then(j => {
+          if (j.success) { setData(j.data); }
+          else { setErrMsg(j.message || 'Lỗi không xác định'); }
+          setLoading(false);
+        })
+        .catch(e => { setErrMsg('Không tải được lịch vạn niên. Vui lòng thử lại sau.'); setLoading(false); });
+    }, [selDate]);
+
+    function changeDate(delta) {
+      const d = new Date(selDate); d.setDate(d.getDate() + delta);
+      setSelDate(fmtDate(d));
+    }
+
+    const isToday = selDate === fmtDate(today);
+    const [y,m,d2] = selDate.split('-');
+    const displayDate = `${d2}/${m}/${y}`;
+    const dayName = data ? ['Chủ Nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'][new Date(selDate).getDay()] : '';
+
+    return (
+      <div className="scene">
+        <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 }}>
+          <button className="btn btn-ghost btn-sm" style={{ padding:'6px 12px' }} onClick={onBack}>← Về</button>
+          <span className="kicker" style={{ justifyContent:'center' }}>Lịch Vạn Niên</span>
+          <div style={{ width:60 }}/>
+        </div>
+
+        {/* Date nav */}
+        <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:16 }}>
+          <button className="btn btn-ghost btn-sm" style={{ flex:'0 0 36px', padding:'8px 0', textAlign:'center' }}
+            onClick={() => changeDate(-1)}>‹</button>
+          <div className="card-cream" style={{ flex:1, padding:'10px 14px', textAlign:'center' }}>
+            <div style={{ fontFamily:'var(--font-display)', fontWeight:700, fontSize:18, color:'var(--ink)' }}>{displayDate}</div>
+            <div className="note" style={{ marginTop:2 }}>{dayName}{isToday ? ' · Hôm nay' : ''}</div>
+          </div>
+          <button className="btn btn-ghost btn-sm" style={{ flex:'0 0 36px', padding:'8px 0', textAlign:'center' }}
+            onClick={() => changeDate(1)}>›</button>
+        </div>
+
+        {loading && <div style={{ textAlign:'center', padding:32, color:'var(--ink-soft)' }}><I.spinner s={28}/></div>}
+
+        {errMsg && !loading && (
+          <div className="err-box" style={{ marginTop:8 }}>⚠ {errMsg}</div>
+        )}
+
+        {data && !loading && (<>
+          {/* Header card */}
+          <div className="card-cream framed" style={{ padding:14, marginBottom:12 }}>
+            <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:10 }}>
+              <div>
+                <div className="note" style={{ marginBottom:2 }}>{data.lunarDate}</div>
+                <div style={{ fontFamily:'var(--font-display)', fontWeight:800, fontSize:22, color:'var(--ink)' }}>
+                  {data.dayGanZhi}
+                </div>
+                <div className="note">{data.monthGanZhi} · {data.yearGanZhi}</div>
+              </div>
+              <div style={{ textAlign:'right' }}>
+                <span className={`alm-badge ${data.zhiXing.luck==='Rất tốt'?'good':data.zhiXing.luck==='Xấu'?'bad':''}`} style={{ fontSize:13, padding:'4px 12px' }}>
+                  {data.zhiXing.vi}
+                </span>
+                <div className="note" style={{ marginTop:5 }}>{data.zhiXing.luck}</div>
+              </div>
+            </div>
+            <div className="hairline" style={{ margin:'10px 0' }} />
+            <p className="note" style={{ lineHeight:1.5, margin:0 }}>{data.zhiXing.desc}</p>
+          </div>
+
+          {/* Nên làm / Không nên làm */}
+          <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10, marginBottom:12 }}>
+            <div className="alm-cell">
+              <div className="lbl">✓ Nên làm</div>
+              <div style={{ display:'flex', flexWrap:'wrap', gap:0, marginTop:6 }}>
+                {data.yi.length > 0
+                  ? data.yi.map((s,i) => <span key={i} className="yi-item" style={{ margin:'2px 2px 2px 0', fontSize:11 }}>{s}</span>)
+                  : <span className="note" style={{ fontSize:11 }}>Xem ngày sao</span>}
+              </div>
+            </div>
+            <div className="alm-cell">
+              <div className="lbl">✗ Không nên</div>
+              <div style={{ display:'flex', flexWrap:'wrap', gap:0, marginTop:6 }}>
+                {data.ji.length > 0
+                  ? data.ji.map((s,i) => <span key={i} className="ji-item" style={{ margin:'2px 2px 2px 0', fontSize:11 }}>{s}</span>)
+                  : <span className="note" style={{ fontSize:11 }}>Không có việc cấm kỵ</span>}
+              </div>
+            </div>
+          </div>
+
+          {/* Thông tin may mắn */}
+          <div className="alm-grid" style={{ marginBottom:12 }}>
+            <div className="alm-cell">
+              <div className="lbl">Bản mệnh ngày</div>
+              <div className="val" style={{ fontSize:12, lineHeight:1.4 }}>{data.naYin}</div>
+            </div>
+            <div className="alm-cell">
+              <div className="lbl">Nhị thập bát tú</div>
+              <div className="val" style={{ fontSize:12 }}>{data.xiu}</div>
+            </div>
+            <div className="alm-cell">
+              <div className="lbl">Hỷ thần</div>
+              <div className="val" style={{ fontSize:12 }}>{data.luckyDirections.happiness}</div>
+            </div>
+            <div className="alm-cell">
+              <div className="lbl">Tài thần</div>
+              <div className="val" style={{ fontSize:12 }}>{data.luckyDirections.wealth}</div>
+            </div>
+          </div>
+
+          {/* Số + màu may mắn */}
+          <div className="card-cream" style={{ padding:14, marginBottom:12 }}>
+            <div style={{ marginBottom:10 }}>
+              <div className="field-label" style={{ marginBottom:6 }}>Số may mắn hôm nay</div>
+              <div style={{ display:'flex', gap:8, flexWrap:'wrap' }}>
+                {data.luckyNumbers.map((n,i) => (
+                  <span key={i} style={{ display:'inline-flex', alignItems:'center', justifyContent:'center',
+                    width:36, height:36, borderRadius:'50%', fontFamily:'var(--font-display)', fontWeight:800,
+                    fontSize:18, color:'var(--red)', background:'color-mix(in srgb,var(--red) 10%,var(--card))',
+                    border:'1.5px solid color-mix(in srgb,var(--red) 30%,transparent)' }}>{n}</span>
+                ))}
+              </div>
+            </div>
+            <div>
+              <div className="field-label" style={{ marginBottom:6 }}>Màu may mắn</div>
+              <div style={{ display:'flex', gap:6, flexWrap:'wrap' }}>
+                {data.luckyColors.map((c,i) => (
+                  <span key={i} className="hour-dot">{c}</span>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Lục yêu */}
+          <div className="card-cream" style={{ padding:14 }}>
+            <div className="field-label" style={{ marginBottom:6 }}>Lục Diệu hôm nay</div>
+            <p className="note" style={{ margin:0, lineHeight:1.6 }}>{data.liuYao}</p>
+          </div>
+        </>)}
+      </div>
+    );
+  }
+
+  /* ===== Compat Info Screen ===== */
+  function CompatInfoScreen({ stepLabel, titleLabel, birth, setBirth, onNext, onBack }) {
+    const [modal, setModal] = useState3(null);
+    const dateStr = birth.date ? `${pad(birth.date.d)} / ${pad(birth.date.m)} / ${birth.date.y}` : null;
+    const ready = birth.date && birth.hour != null && birth.gender;
+    return (
+      <div className="scene" style={{ position:'relative' }}>
+        <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:18 }}>
+          <button className="btn btn-ghost btn-sm" style={{ padding:'6px 12px' }} onClick={onBack}>← Về</button>
+          <span className="kicker">{stepLabel}</span>
+          <div style={{ width:60 }}/>
+        </div>
+        <h2 className="display" style={{ fontSize:24, marginBottom:4 }}>{titleLabel}</h2>
+        <p className="subtitle-en" style={{ fontSize:13, marginBottom:20 }}>Enter birth details</p>
+
+        <label className="field-label">Ngày sinh (dương lịch)</label>
+        <button className={"field " + (dateStr?"":"placeholder") + (modal==="date"?" active":"")}
+          onClick={() => setModal("date")} style={{ marginBottom:18 }}>
+          <span>{dateStr || "Chạm để chọn ngày sinh"}</span>
+          <span className="field-ico"><I.calendar s={20}/></span>
+        </button>
+
+        <label className="field-label">Giờ sinh</label>
+        <button className={"field " + (birth.hour!=null?"":"placeholder") + (modal==="hour"?" active":"")}
+          onClick={() => setModal("hour")} style={{ marginBottom:18 }}>
+          <span>{birth.hour!=null ? `Giờ ${CANH[birth.hour][0]} · ${CANH[birth.hour][1]}h` : "Chạm để chọn canh giờ"}</span>
+          <span className="field-ico"><I.clock s={20}/></span>
+        </button>
+
+        <label className="field-label">Giới tính</label>
+        <div className="gender-grid" style={{ marginBottom:26 }}>
+          <button className={"gender-opt " + (birth.gender==="male"?"sel":"")}
+            onClick={() => setBirth(b=>({...b,gender:"male"}))}><span className="g-ico"><I.male s={18}/></span> Nam</button>
+          <button className={"gender-opt " + (birth.gender==="female"?"sel":"")}
+            onClick={() => setBirth(b=>({...b,gender:"female"}))}><span className="g-ico"><I.female s={18}/></span> Nữ</button>
+        </div>
+
+        <button className="btn btn-primary" disabled={!ready} onClick={onNext}>
+          <I.arrow s={18}/> Tiếp theo
+        </button>
+
+        {modal==="date" && <DateModal value={birth.date||{d:15,m:5,y:1990}} onClose={()=>setModal(null)}
+          onSave={v=>{setBirth(b=>({...b,date:v}));setModal(null);}} />}
+        {modal==="hour" && <HourModal value={birth.hour??4} onClose={()=>setModal(null)}
+          onSave={i=>{setBirth(b=>({...b,hour:i}));setModal(null);}} />}
+      </div>
+    );
+  }
+
+  /* ===== Compat Loading ===== */
+  const COMPAT_LOADING_MSGS = [
+    'Chiêm nghiệm duyên số hai người…','Đối chiếu ngũ hành tương sinh tương khắc…',
+    'Luận giải tuổi hợp theo cổ thư…','Phân tích lá số Tử Vi của hai thân chủ…',
+    'Viết bài luận giải duyên phận…','Hoàn thiện lời khuyên hôn nhân…',
+  ];
+  function CompatLoadingScreen() {
+    const [i, setI] = useState3(0);
+    useEffect3(() => { const t = setInterval(() => setI(x=>(x+1)%COMPAT_LOADING_MSGS.length), 3200); return ()=>clearInterval(t); }, []);
+    return (
+      <div className="scene" style={{ display:'flex', flexDirection:'column', alignItems:'center', justifyContent:'center', minHeight:'60vh' }}>
+        <div style={{ display:'flex', gap:-8, marginBottom:20 }}>
+          <div style={{ width:56,height:56,borderRadius:'50%',background:'radial-gradient(circle at 38% 32%,#e7c882,var(--gold))',boxShadow:'inset 0 0 0 1px #94701f',display:'flex',alignItems:'center',justifyContent:'center' }}>
+            <span style={{ fontFamily:'var(--font-display)',fontWeight:800,fontSize:26,color:'var(--red-dark)' }}>婚</span>
+          </div>
+          <div style={{ width:56,height:56,borderRadius:'50%',background:'radial-gradient(circle at 38% 32%,#e2b0b0,#a03030)',boxShadow:'inset 0 0 0 1px #7c2020',display:'flex',alignItems:'center',justifyContent:'center',marginLeft:-14 }}>
+            <span style={{ fontFamily:'var(--font-display)',fontWeight:800,fontSize:26,color:'#f6e6c3' }}>姻</span>
+          </div>
+        </div>
+        <div style={{ width:'70%',height:4,borderRadius:99,background:'var(--card-edge)',overflow:'hidden',margin:'0 0 16px' }}>
+          <div style={{ height:'100%',background:'linear-gradient(90deg,var(--gold),var(--red))',animation:'fillBar 45s linear forwards' }} />
+        </div>
+        <p style={{ fontFamily:'var(--font-display)',color:'var(--red)',fontSize:15,fontWeight:700,textAlign:'center',minHeight:44,padding:'0 20px' }}>{COMPAT_LOADING_MSGS[i]}</p>
+        <p className="note">Đại sư đang chiêm nghiệm duyên phận — xin giữ tâm an tĩnh</p>
+      </div>
+    );
+  }
+
+  /* ===== Compat Result ===== */
+  function CompatResultScreen({ result, onBack }) {
+    if (!result) return null;
+    const { person1, person2, zodiacRelation, elementRelation, overall, ageNote, aiReading } = result;
+
+    const ZODIAC_EMOJI = {
+      'Tý':'🐭','Sửu':'🐂','Dần':'🐯','Mão':'🐰','Thìn':'🐲','Tỵ':'🐍',
+      'Ngọ':'🐴','Mùi':'🐑','Thân':'🐵','Dậu':'🐔','Tuất':'🐶','Hợi':'🐷',
+    };
+    const RELATION_COLOR = { tam_hop:'#2d7c1d', luc_hop:'#5a7c1d', luc_xung:'#9c6a1d', tu_hanh_xung:'#8c1d1d', binh_thuong:'#836a4c' };
+    const ELEMENT_COLOR  = { tuong_sinh:'#2d7c1d', dong_khi:'#5a7c1d', binh_hoa:'#836a4c', tuong_khac:'#7c4a1d' };
+
+    const z1Key = person1.zodiac.split(' ')[0];
+    const z2Key = person2.zodiac.split(' ')[0];
+
+    return (
+      <div className="scene">
+        <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:16 }}>
+          <button className="btn btn-ghost btn-sm" style={{ padding:'6px 12px' }} onClick={onBack}>← Về</button>
+          <span className="kicker" style={{ justifyContent:'center' }}>Sánh Đôi Hôn Nhân</span>
+          <div style={{ width:60 }}/>
+        </div>
+
+        {/* Overall score */}
+        <div className="compat-score">
+          <div style={{ display:'flex', gap:-12, marginBottom:4 }}>
+            <div style={{ width:52,height:52,borderRadius:'50%',background:'radial-gradient(circle at 38% 32%,#e7c882,var(--gold))',border:'2px solid var(--gold-line)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:26 }}>
+              {ZODIAC_EMOJI[z1Key]||'☯'}
+            </div>
+            <div style={{ width:52,height:52,borderRadius:'50%',background:'radial-gradient(circle at 38% 32%,#e2b0b0,#c04040)',border:'2px solid #c04040',display:'flex',alignItems:'center',justifyContent:'center',fontSize:26,marginLeft:-10 }}>
+              {ZODIAC_EMOJI[z2Key]||'☯'}
+            </div>
+          </div>
+          <div style={{ fontFamily:'var(--font-display)', fontWeight:800, fontSize:22, color:overall.color }}>{overall.label}</div>
+          <div style={{ display:'flex', gap:4 }}>{Array.from({length:5}).map((_,i)=>(
+            <span key={i} style={{ fontSize:20, color: i < overall.stars ? overall.color : 'var(--card-edge)' }}>★</span>
+          ))}</div>
+        </div>
+
+        {/* Two persons */}
+        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10, marginBottom:14 }}>
+          {[person1, person2].map((p, idx) => (
+            <div key={idx} className="card-cream" style={{ padding:12, textAlign:'center' }}>
+              <div style={{ fontSize:28, marginBottom:4 }}>{ZODIAC_EMOJI[p.zodiac.split(' ')[0]]||'☯'}</div>
+              <div style={{ fontSize:10, color:'var(--ink-soft)', fontFamily:'var(--font-ui)', fontWeight:600, marginBottom:2 }}>{p.gender==='male'?'Người Nam':'Người Nữ'}</div>
+              <div style={{ fontFamily:'var(--font-display)', fontWeight:700, fontSize:14, color:'var(--ink)' }}>{p.zodiac}</div>
+              <div className="note" style={{ fontSize:11, marginTop:3 }}>Mệnh {p.element} · {p.year}</div>
+            </div>
+          ))}
+        </div>
+
+        {/* Zodiac relation */}
+        <div className="card-cream" style={{ padding:14, marginBottom:10, borderLeft:`3px solid ${RELATION_COLOR[zodiacRelation.type]||'var(--gold)'}` }}>
+          <div style={{ fontFamily:'var(--font-display)', fontWeight:700, fontSize:14, color:RELATION_COLOR[zodiacRelation.type], marginBottom:6 }}>
+            {zodiacRelation.label}
+          </div>
+          <p className="note" style={{ margin:0, lineHeight:1.6 }}>{zodiacRelation.desc}</p>
+        </div>
+
+        {/* Element + age */}
+        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:10, marginBottom:14 }}>
+          <div className="alm-cell" style={{ borderLeft:`2px solid ${ELEMENT_COLOR[elementRelation.type]||'var(--gold)'}` }}>
+            <div className="lbl">Ngũ Hành</div>
+            <div style={{ fontWeight:700, color:ELEMENT_COLOR[elementRelation.type], fontSize:13, margin:'4px 0 3px' }}>{elementRelation.label}</div>
+            <div className="note" style={{ fontSize:11, lineHeight:1.5 }}>{elementRelation.desc}</div>
+          </div>
+          <div className="alm-cell">
+            <div className="lbl">Khoảng Cách Tuổi</div>
+            <div className="note" style={{ marginTop:4, fontSize:11, lineHeight:1.5 }}>{ageNote}</div>
+          </div>
+        </div>
+
+        {/* AI Reading */}
+        {aiReading && (
+          <div className="card-cream" style={{ padding:16, marginBottom:14 }}>
+            <div style={{ display:'flex', gap:8, alignItems:'center', marginBottom:12 }}>
+              <Seal han="缘" />
+              <div style={{ fontFamily:'var(--font-display)', fontWeight:700, fontSize:15 }}>Luận Giải Duyên Phận</div>
+            </div>
+            <div className="prose" style={{ maxHeight:'55vh', overflowY:'auto' }}
+              dangerouslySetInnerHTML={{ __html: (window.marked && marked.parse) ? marked.parse(aiReading) : aiReading }} />
+          </div>
+        )}
+
+        <button className="btn btn-ghost btn-sm" style={{ marginTop:8 }} onClick={onBack}>← Quay lại</button>
+      </div>
+    );
+  }
+
+  Object.assign(window, { AlmanacScreen, CompatInfoScreen, CompatLoadingScreen, CompatResultScreen, CANH_SHORT });
+  </script>
+
+  <!-- ============ APP: routing + API calls ============ -->
+  <script type="text/babel" data-presets="react">
+  const { useState: useS, useEffect: useE, useRef: useR } = React;
+
+  function App() {
+    const [screen, setScreen] = useS("home");
+    const [birth, setBirth] = useS({ date:null, hour:null, gender:null });
+    const [ziweiData, setZiweiData] = useS(null);
+    const [readingText, setReadingText] = useS("");
+    const [infoLoading, setInfoLoading] = useS(false);
+    const [error, setError] = useS("");
+    // Compat state
+    const [compat1, setCompat1] = useS({ date:null, hour:null, gender:"male" });
+    const [compat2, setCompat2] = useS({ date:null, hour:null, gender:"female" });
+    const [compatResult, setCompatResult] = useS(null);
+    const [compatLoading, setCompatLoading] = useS(false);
+    const palmRef = useR("");
+    const faceRef = useR("");
+    const janovaRef = useR(null);
+    const userId = useR(localStorage.getItem("tuvi_userId") || "u_" + Date.now());
+    const isDev = new URLSearchParams(location.search).get("dev") === "1";
+
+    // Handle payment return redirect — poll until webhook delivers reading (up to 60s)
+    const payPollRef = useR(null);
+    useE(() => {
+      const params = new URLSearchParams(location.search);
+      if (params.get("payment") !== "success") return;
+      const uid = localStorage.getItem("tuvi_userId");
+      if (!uid) { setError("Không tìm thấy phiên thanh toán. Vui lòng liên hệ hỗ trợ."); return; }
+      setScreen("payment-wait");
+      window.history.replaceState({}, '', '/app');
+      let attempts = 0;
+      function poll() {
+        fetch(`/api/users/${uid}/latest-reading`)
+          .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+          .then(data => {
+            if (data?.readingData?.fullTextReading) {
+              localStorage.removeItem("tuvi_userId");
+              const fullReading = data.readingData.fullTextReading;
+              setReadingText(fullReading);
+              try { localStorage.setItem("tuvi_explore_data", JSON.stringify({ fullReading })); } catch(_) {}
+              setScreen("reading");
+            } else if (attempts++ < 20) {
+              payPollRef.current = setTimeout(poll, 3000);
+            } else {
+              setError("Luận giải đang được xử lý, vui lòng thử lại sau vài phút.");
+              setScreen("home");
+            }
+          })
+          .catch(() => { if (attempts++ < 20) payPollRef.current = setTimeout(poll, 3000); });
+      }
+      poll();
+      return () => { if (payPollRef.current) clearTimeout(payPollRef.current); };
+    }, []);
+
+    // canh index → birth hour (0-23)
+    function canhToHour(i) { return i === 0 ? 23 : i * 2 - 1; }
+
+    async function handleInfoSubmit(birthOverride) {
+      const bd = birthOverride || birth;
+      if (!bd.date || bd.hour == null || !bd.gender) return;
+      const birthday = `${bd.date.y}-${pad(bd.date.m)}-${pad(bd.date.d)}`;
+      const birthHour = canhToHour(bd.hour);
+      setInfoLoading(true); setError("");
+      try {
+        const res = await fetch(`/api/astro/ziwei?birthday=${birthday}&birthHour=${birthHour}&gender=${bd.gender}`);
+        const json = await res.json();
+        if (!json.success) throw new Error(json.message);
+        setZiweiData(json.data);
+        fetch(`/api/users/${userId.current}/profile`, {
+          method:"POST", headers:{"Content-Type":"application/json"},
+          body: JSON.stringify({ birthday, birthHour, gender:bd.gender, ziweiData:json.data,
+            handFeatures:{captured:!!palmRef.current}, faceFeatures:{captured:!!faceRef.current},
+            janovaRawOutput: janovaRef.current,
+            accountType:"anonymous", authProvider:"anonymous" })
+        }).catch(()=>{});
+        setScreen("chart");
+      } catch (e) {
+        setError("Lỗi lập lá số: " + e.message);
+      } finally { setInfoLoading(false); }
+    }
+
+    async function handleGenerateReading() {
+      const bd = birth;
+      if (!bd.date || bd.hour == null || !bd.gender) return;
+      const birthday = `${bd.date.y}-${pad(bd.date.m)}-${pad(bd.date.d)}`;
+      const birthHour = canhToHour(bd.hour);
+      setScreen("loading"); setError("");
+      try {
+        const res = await fetch("/api/reading/generate", {
+          method:"POST", headers:{"Content-Type":"application/json"},
+          body: JSON.stringify({ userId:userId.current, birthday, birthHour, gender:bd.gender,
+            ziweiData, handFeatures:{captured:!!palmRef.current}, faceFeatures:{captured:!!faceRef.current},
+            janovaRawOutput: janovaRef.current })
+        });
+        const json = await res.json();
+        if (!json.success) throw new Error(json.message);
+        const fullReading = json.reading.fullTextReading;
+        setReadingText(fullReading);
+        // Save handoff for /explore/ deep-dive
+        try {
+          localStorage.setItem("tuvi_explore_data", JSON.stringify({
+            name: "", date: birthday, time: birthHour, gender: bd.gender, fullReading
+          }));
+        } catch(_) {}
+        setScreen("reading");
+      } catch (e) {
+        setError("Lỗi luận giải: " + e.message);
+        setScreen("chart");
+      }
+    }
+
+    async function handleStripe() {
+      try {
+        const res = await fetch("/api/payment/stripe/checkout", {
+          method:"POST", headers:{"Content-Type":"application/json"},
+          body: JSON.stringify({ userId:userId.current })
+        });
+        const json = await res.json();
+        if (!json.success) throw new Error(json.message);
+        localStorage.setItem("tuvi_userId", userId.current);
+        window.location.href = json.url;
+      } catch (e) { setError("Stripe: " + e.message); }
+    }
+
+    async function handleZaloPay() {
+      try {
+        const res = await fetch("/api/payment/zalopay/order", {
+          method:"POST", headers:{"Content-Type":"application/json"},
+          body: JSON.stringify({ userId:userId.current })
+        });
+        const json = await res.json();
+        if (!json.success) throw new Error(json.message);
+        localStorage.setItem("tuvi_userId", userId.current);
+        window.location.href = json.orderUrl;
+      } catch (e) { setError("ZaloPay: " + e.message); }
+    }
+
+    async function handleOfferCode(code) {
+      if (!code) return { error: "Vui lòng nhập mã ưu đãi" };
+      try {
+        const res = await fetch("/api/payment/redeem-code", {
+          method:"POST", headers:{"Content-Type":"application/json"},
+          body: JSON.stringify({ userId: userId.current, offerCode: code })
+        });
+        const json = await res.json();
+        if (!json.success) return { error: json.message };
+        localStorage.setItem("tuvi_userId", userId.current);
+        setScreen("payment-wait");
+        return { success: true };
+      } catch(e) { return { error: "Lỗi kết nối: " + e.message }; }
+    }
+
+    function devSkip() {
+      palmRef.current = "mock"; faceRef.current = "mock";
+      if (screen === "palm") setScreen("face");
+      else if (screen === "face") setScreen("info");
+    }
+
+    async function devAutoFill() {
+      palmRef.current = "mock"; faceRef.current = "mock";
+      const devBirth = { date:{d:15,m:5,y:1990}, hour:4, gender:"male" };
+      setBirth(devBirth);
+      setScreen("info");
+      await handleInfoSubmit(devBirth);
+    }
+
+    async function handleCompatAnalyze() {
+      function canhToHour(i) { return i === 0 ? 23 : i * 2 - 1; }
+      function toApiPerson(b) {
+        return { date: b.date, hour: b.hour, gender: b.gender };
+      }
+      setCompatLoading(true); setScreen("compat-loading"); setError("");
+      try {
+        const res = await fetch("/api/compatibility/analyze", {
+          method:"POST", headers:{"Content-Type":"application/json"},
+          body: JSON.stringify({ person1: toApiPerson(compat1), person2: toApiPerson(compat2) })
+        });
+        const json = await res.json();
+        if (!json.success) throw new Error(json.message);
+        setCompatResult(json.data);
+        setScreen("compat-result");
+      } catch (e) {
+        setError("Lỗi sánh đôi: " + e.message);
+        setScreen("compat-2");
+      } finally { setCompatLoading(false); }
+    }
+
+    function handleFaceCapture(b64) {
+      faceRef.current = b64;
+      fetch("/api/janova/face-read", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({ imageBase64: b64 })
+      })
+      .then(r => r.json())
+      .then(data => { janovaRef.current = data.janovaRawOutput || null; })
+      .catch(()=>{});
+    }
+
+    return (
+      <div className="app-wrap">
+        <div className="almanac-root">
+          {/* ── TOP NAV ── */}
+          <nav id="top-nav" className="top-nav" style={{display:'flex',alignItems:'center',justifyContent:'space-between',
+                       paddingTop:'calc(9px + env(safe-area-inset-top))',paddingRight:'16px',paddingBottom:'9px',paddingLeft:'16px',
+                       background:'var(--card)',
+                       borderBottom:'1px solid var(--card-edge)',
+                       position:'sticky',top:0,zIndex:1000}}>
+            <div style={{display:'flex',alignItems:'center',gap:8}}>
+              <span style={{background:'var(--red)',borderRadius:7,width:30,height:30,
+                            display:'flex',alignItems:'center',justifyContent:'center',
+                            fontFamily:'var(--font-display)',fontWeight:800,fontSize:16,
+                            color:'var(--gold-soft)'}}>占</span>
+              <span style={{fontFamily:'var(--font-display)',fontWeight:700,color:'var(--red)',fontSize:14}}>Tử Vi AI</span>
+            </div>
+            <a href="/phongthuynha/" style={{textDecoration:'none',fontFamily:'var(--font-ui)',
+                                            fontSize:11,color:'var(--ink-soft)',
+                                            border:'1px solid var(--gold-line)',
+                                            padding:'5px 12px',borderRadius:8,fontWeight:600}}>🏠 Phong Thủy</a>
+          </nav>
+          {/* ─────────── */}
+          <div className="almanac-page tex">
+            {screen === "home" && <HomeScreen onStart={() => setScreen("palm")} onAlmanac={() => setScreen("almanac")} onCompat={() => setScreen("compat-1")} />}
+          {screen === "almanac" && <AlmanacScreen onBack={() => setScreen("home")} />}
+          {screen === "compat-1" && (
+            <CompatInfoScreen stepLabel="Bước 1 / 2" titleLabel="Thông Tin Người Nam"
+              birth={compat1} setBirth={setCompat1}
+              onNext={() => setScreen("compat-2")} onBack={() => setScreen("home")} />
+          )}
+          {screen === "compat-2" && (
+            <CompatInfoScreen stepLabel="Bước 2 / 2" titleLabel="Thông Tin Người Nữ"
+              birth={compat2} setBirth={setCompat2}
+              onNext={handleCompatAnalyze} onBack={() => setScreen("compat-1")} />
+          )}
+          {screen === "compat-loading" && <CompatLoadingScreen />}
+          {screen === "compat-result" && (
+            <CompatResultScreen result={compatResult} onBack={() => setScreen("home")} />
+          )}
+            {screen === "palm" && (
+              <ScanScreen step={1} kind="hand" title="Truy Quét Chỉ Tay" han="掌"
+                captions={["Nhận dạng đường Sinh Đạo…","Phân tích đường Tâm Đạo…","Đối chiếu đường Trí Đạo…"]}
+                onCapture={b64 => { palmRef.current = b64; }}
+                onNext={() => setScreen("face")}
+                isDev={isDev} onDevSkip={devSkip} />
+            )}
+            {screen === "face" && (
+              <ScanScreen step={2} kind="face" title="Truy Quét Khuôn Mặt" han="相"
+                captions={["Dựng lưới ngũ quan…","Đo tỷ lệ tam đình…","Luận thần thái & khí sắc…"]}
+                onCapture={handleFaceCapture}
+                onNext={() => setScreen("info")}
+                isDev={isDev} onDevSkip={devSkip} />
+            )}
+            {screen === "info" && (
+              <InfoScreen birth={birth} setBirth={setBirth}
+                onSubmit={() => handleInfoSubmit()}
+                loading={infoLoading}
+                isDev={isDev} onDevAutoFill={devAutoFill} />
+            )}
+            {screen === "chart" && (
+              <ChartScreen birth={birth} ziweiData={ziweiData} onReading={handleGenerateReading} />
+            )}
+            {screen === "payment-wait" && <PaymentWaitScreen />}
+            {screen === "loading" && <ReadingLoader />}
+            {screen === "reading" && (
+              <ReadingScreen readingText={readingText} userId={userId.current}
+                onBack={() => setScreen("chart")}
+                onStripe={handleStripe} onZaloPay={handleZaloPay}
+                onOfferCode={handleOfferCode} />
+            )}
+
+            {error && (
+              <div style={{ padding:"0 22px 16px" }}>
+                <div className="err-box">{error}</div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const root = ReactDOM.createRoot(document.getElementById("root"));
+  root.render(<App />);
+
+  // Remove boot splash once React mounts
+  const obs = new MutationObserver(() => {
+    if (document.querySelector("#root").childElementCount > 0) {
+      const b = document.getElementById("boot"); if (b) b.remove();
+      obs.disconnect();
+    }
+  });
+  obs.observe(document.getElementById("root"), { childList: true });
+  </script>
+</body>
+</html>

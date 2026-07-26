@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Janova - Trung Tâm Điều Hành Admin</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"/>
+</head>
+<body class="bg-[#050510] text-gray-200 min-h-screen">
+  <div class="flex">
+    <aside class="w-64 min-h-screen bg-[#0f1026] border-r border-gray-800 p-6 flex flex-col justify-between">
+      <div class="space-y-8">
+        <div class="flex items-center space-x-3"><i class="fa-solid fa-gear text-2xl text-[#c5a059]"></i><span class="text-lg font-bold tracking-wider text-white uppercase">Janova HQ</span></div>
+      </div>
+      <div class="text-xs text-gray-500 border-t border-gray-800 pt-4">Admin v1.0.0 (2026)</div>
+    </aside>
+
+    <main class="flex-1 p-8 space-y-8">
+      <header class="flex justify-between items-center">
+        <div><h1 class="text-2xl font-bold text-white">Bảng Điều Khiển Hệ Thống</h1><p class="text-sm text-gray-400">Giám sát real-time doanh thu và tiến trình xử lý AI</p></div>
+        <div class="bg-[#131535] border border-gray-800 px-4 py-2 rounded-xl text-sm flex items-center space-x-2"><span class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span><span class="text-gray-300">Realtime connected</span></div>
+      </header>
+
+      <section class="grid grid-cols-1 md:grid-cols-4 gap-6">
+        <div class="bg-[#131535] border border-gray-800 rounded-2xl p-6"><div class="text-xs text-gray-400">Doanh Thu ZaloPay</div><div id="metricVND" class="text-2xl font-bold">0 đ</div></div>
+        <div class="bg-[#131535] border border-gray-800 rounded-2xl p-6"><div class="text-xs text-gray-400">Doanh Thu Stripe</div><div id="metricUSD" class="text-2xl font-bold">$0</div></div>
+        <div class="bg-[#131535] border border-gray-800 rounded-2xl p-6"><div class="text-xs text-gray-400">Tỷ Lệ Chuyển Đổi</div><div id="metricCR" class="text-2xl font-bold text-[#c5a059]">0.0%</div></div>
+        <div class="bg-[#131535] border border-gray-800 rounded-2xl p-6"><div class="text-xs text-gray-400">Lỗi Hệ Thống</div><div id="metricErrors" class="text-2xl font-bold text-red-400">0</div></div>
+      </section>
+
+      <section class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div class="lg:col-span-2 bg-[#131535] border border-gray-800 rounded-2xl p-6">
+          <h3 class="font-bold mb-3">Nhật Ký Giao Dịch Vừa Nhận</h3>
+          <table class="w-full text-left">
+            <thead><tr class="text-xs text-gray-400"><th>User ID</th><th>Gateway</th><th>Số Tiền</th><th>Trạng Thái</th></tr></thead>
+            <tbody id="transactionTableBody"><tr><td colspan="4" class="text-gray-500 py-3">Đang tải...</td></tr></tbody>
+          </table>
+        </div>
+        <div class="bg-[#131535] border border-gray-800 rounded-2xl p-6">
+          <h3 class="font-bold mb-3">FPT Audio Queue</h3>
+          <div id="queueContainer" class="space-y-2 text-sm text-gray-400">Đang lắng nghe...</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js';
+import { getAuth, signInWithEmailAndPassword } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js';
+import { getFirestore, collection, doc, onSnapshot, query, orderBy, limit, where } from 'https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js';
+
+const firebaseConfig = { apiKey:'REPLACE_ME', authDomain:'REPLACE_ME', projectId:'REPLACE_ME', appId:'REPLACE_ME' };
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth(app);
+
+const adminEmail = prompt('Admin email:');
+const adminPassword = prompt('Admin password:');
+await signInWithEmailAndPassword(auth, adminEmail, adminPassword);
+
+onSnapshot(doc(collection(db, 'admin_metrics'), 'realtime_counters'), (snap) => {
+  if (!snap.exists()) return;
+  const d = snap.data();
+  document.getElementById('metricVND').innerText = `${(d.totalVND || 0).toLocaleString('vi-VN')} đ`;
+  document.getElementById('metricUSD').innerText = `$${(d.totalUSD || 0).toLocaleString('en-US')}`;
+  document.getElementById('metricCR').innerText = `${d.conversionRate || 0}%`;
+  document.getElementById('metricErrors').innerText = `${d.systemErrors || 0}`;
+});
+
+onSnapshot(query(collection(db, 'all_transactions'), orderBy('createdAt', 'desc'), limit(5)), (snapshot) => {
+  const tbody = document.getElementById('transactionTableBody');
+  tbody.innerHTML = '';
+  if (snapshot.empty) { tbody.innerHTML = '<tr><td colspan="4" class="text-gray-500 py-3">Chưa có giao dịch.</td></tr>'; return; }
+  snapshot.forEach((x) => {
+    const t = x.data();
+    const amount = `${(t.amount || 0).toLocaleString()} ${t.currency || ''}`;
+    tbody.innerHTML += `<tr><td class="py-2 font-mono text-xs">${(t.userId || 'unknown').slice(0, 10)}...</td><td>${t.gateway || ''}</td><td>${amount}</td><td>${t.status || ''}</td></tr>`;
+  });
+});
+
+onSnapshot(query(collection(db, 'fpt_voice_queue'), where('status', '==', 'processing')), (snapshot) => {
+  const box = document.getElementById('queueContainer');
+  box.innerHTML = '';
+  if (snapshot.empty) { box.innerHTML = '<div class="text-gray-400">Hàng đợi trống.</div>'; return; }
+  snapshot.forEach((x) => {
+    const q = x.data();
+    box.innerHTML += `<div class="bg-[#0b0c1e] p-2 rounded border border-gray-700">User ${(q.userId || '').slice(0, 8)}... | Chunk ${q.currentChunk || 0}/${q.totalChunks || 0}</div>`;
+  });
+});
+</script>
+</body>
+</html>

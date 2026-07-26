@@ -1,0 +1,48 @@
+{
+  "name": "tuvi",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "start": "node backend/server.js",
+    "test:auth": "node --test backend/middleware/auth.test.js",
+    "test:ownership": "node --test backend/middleware/ownership.test.js",
+    "test:middleware": "node --test backend/middleware/auth.test.js backend/middleware/ownership.test.js",
+    "test:seed": "node --test scripts/seed-products.test.js",
+    "seed:products:dry-run": "node scripts/seed-products.js --dry-run",
+    "test:questions": "node --test scripts/seed-questions.test.js",
+    "seed:questions:dry-run": "node scripts/seed-questions.js --dry-run",
+    "test:free-answer": "node --test backend/services/freeAnswerService.test.js",
+    "test:free-answer-route": "node --test backend/routes/freeAnswer.test.js",
+    "test:entitlement": "node --test backend/services/entitlementService.test.js",
+    "test:paid-answer": "node --test backend/services/paidAnswerService.test.js",
+    "test:paid-answer-route": "node --test backend/routes/paidAnswer.test.js",
+    "test:step5": "node --test backend/services/entitlementService.test.js backend/services/paidAnswerService.test.js backend/routes/paidAnswer.test.js",
+    "test:grant": "node --test backend/services/grantService.test.js",
+    "test:promo": "node --test backend/services/promoService.test.js",
+    "test:promo-route": "node --test backend/routes/promoCheckout.test.js",
+    "test:seed-promos": "node --test scripts/seed-promos.test.js",
+    "test:step6": "node --test backend/services/grantService.test.js backend/services/promoService.test.js backend/routes/promoCheckout.test.js scripts/seed-promos.test.js",
+    "seed:promos:dry-run": "node scripts/seed-promos.js --dry-run"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@google/genai": "^2.8.0",
+    "axios": "^1.16.1",
+    "body-parser": "^2.2.2",
+    "cors": "^2.8.6",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "firebase-admin": "^13.10.0",
+    "fluent-ffmpeg": "^2.1.3",
+    "iztro": "^2.5.8",
+    "lunar-javascript": "^1.7.7",
+    "stripe": "^22.1.1"
+  },
+  "devDependencies": {
+    "supertest": "^7.2.2"
+  }
+}

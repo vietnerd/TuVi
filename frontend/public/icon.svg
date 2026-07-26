@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="88" fill="#181210"/>
+  <rect x="56" y="56" width="400" height="400" rx="56" fill="#8b2020"/>
+  <rect x="76" y="76" width="360" height="360" rx="44" fill="none" stroke="#e0c87a" stroke-width="7"/>
+  <rect x="90" y="90" width="332" height="332" rx="38" fill="none" stroke="#e0c87a" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="256" y="348" font-family="serif" font-size="268" font-weight="bold" fill="#f6e6c3" text-anchor="middle" dominant-baseline="auto">占</text>
+</svg>

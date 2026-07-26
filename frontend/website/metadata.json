@@ -1,0 +1,6 @@
+{
+  "name": "MysticAI Ziwei",
+  "description": "Interactive Ziwei astrological reading system powered by Gemini AI. Explore your 12 Life Palaces, celestial stars, and destiny interpretations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

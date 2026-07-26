@@ -1,0 +1,74 @@
+[
+  {
+    "qId": "q_overview",
+    "version": 1,
+    "order": 1,
+    "category": "tổng_quan",
+    "active": true,
+    "text": "Điểm mạnh và điểm yếu nổi bật trong lá số của tôi là gì?",
+    "promptHint": "Phân tích cung Mệnh, chủ tinh và ngũ hành. Nêu 2–3 điểm mạnh bẩm sinh và 2–3 điểm cần chú ý. Văn phong tích cực, thực tiễn."
+  },
+  {
+    "qId": "q_career",
+    "version": 1,
+    "order": 2,
+    "category": "sự_nghiệp",
+    "active": true,
+    "text": "Công việc và lĩnh vực nào phù hợp nhất với tôi?",
+    "promptHint": "Phân tích cung Quan Lộc và các sao chủ sự nghiệp. Gợi ý 2–3 ngành hoặc môi trường phù hợp, không chung chung."
+  },
+  {
+    "qId": "q_wealth",
+    "version": 1,
+    "order": 3,
+    "category": "tài_lộc",
+    "active": true,
+    "text": "Con đường tài lộc của tôi có điểm gì đáng chú ý?",
+    "promptHint": "Phân tích cung Tài Bạch, Lộc Tồn, Vũ Khúc nếu có. Nêu nguồn tài lộc chính, thời điểm thuận để tích lũy và rủi ro cần tránh."
+  },
+  {
+    "qId": "q_romance",
+    "version": 1,
+    "order": 4,
+    "category": "tình_duyên",
+    "active": true,
+    "text": "Tình duyên và hôn nhân của tôi có xu hướng như thế nào?",
+    "promptHint": "Phân tích cung Phu Thê, đào hoa tinh. Mô tả đặc điểm người phù hợp và xu hướng tình cảm. Không phán quyết ly hôn hay bất hạnh chắc chắn."
+  },
+  {
+    "qId": "q_fortune",
+    "version": 1,
+    "order": 5,
+    "category": "vận_hạn",
+    "active": true,
+    "text": "Trong 12 tháng tới, tôi nên lưu ý những cơ hội và thử thách nào?",
+    "promptHint": "Dựa trên đại vận và tiểu vận. Nêu 2–3 cửa sổ cơ hội và 2–3 lĩnh vực cần thận trọng. Dùng ngôn ngữ xác suất và hành động — không khẳng định tai họa."
+  },
+  {
+    "qId": "q_growth",
+    "version": 1,
+    "order": 6,
+    "category": "phát_triển",
+    "active": true,
+    "text": "Điều gì đang cản trở tôi và tôi nên thay đổi thế nào?",
+    "promptHint": "Tìm sao hung hoặc cung yếu. Dịch thành hành vi/tư duy cụ thể cần điều chỉnh. Đưa 2–3 gợi ý thực tế."
+  },
+  {
+    "qId": "q_relations",
+    "version": 1,
+    "order": 7,
+    "category": "quan_hệ",
+    "active": true,
+    "text": "Tôi nên chú ý điều gì trong quan hệ gia đình và xã hội?",
+    "promptHint": "Phân tích cung Phụ Mẫu, Huynh Đệ, Nô Bộc. Nêu điểm mạnh trong giao tiếp và xung đột tiềm ẩn cần xử lý khéo."
+  },
+  {
+    "qId": "q_action",
+    "version": 1,
+    "order": 8,
+    "category": "hành_động",
+    "active": true,
+    "text": "Ba việc quan trọng nhất tôi nên ưu tiên trong thời gian tới là gì?",
+    "promptHint": "Tổng hợp lá số để đưa ra 3 hành động cụ thể, thực hiện được ngay. Mỗi việc có lý do ngắn gọn từ lá số. Văn phong khuyến khích."
+  }
+]

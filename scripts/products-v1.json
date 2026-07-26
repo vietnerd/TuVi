@@ -1,0 +1,21 @@
+[
+  {
+    "productId": "tuvi.questions.full",
+    "type": "single",
+    "name": "Gói Luận Giải Tử Vi Toàn Diện",
+    "description": "Mở toàn bộ 8 câu hỏi luận giải cho một hồ sơ lá số.",
+    "status": "draft",
+    "version": 1,
+    "pricing": {
+      "usd": { "amountMinor": 0, "currency": "USD", "enabled": false },
+      "vnd": { "amountMinor": 0, "currency": "VND", "enabled": false }
+    },
+    "grants": [
+      {
+        "capability": "tuvi.questions.full",
+        "scopeType": "profile",
+        "scopeParam": "profileId"
+      }
+    ]
+  }
+]

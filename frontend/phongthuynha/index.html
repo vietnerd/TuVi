@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Phong Thủy Nhà · Bát Trạch · tuviai.net</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<style>
+  :root{--gold:#d4af37;--purple:#7b2ff7;--bg:#020208;--card:#0a0723;--border:#2d1860;--dim:#6050a0}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:#f1e8d0;font-family:'Georgia',serif;min-height:100vh}
+  .mono{font-family:'Courier New',monospace}
+  .gold{color:var(--gold)}
+  .screen{display:none}.screen.active{display:block}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px}
+  .card.highlight{border-color:var(--gold);box-shadow:0 0 20px #d4af3720}
+  .btn-gold{background:linear-gradient(135deg,#7b2ff7,#8b2020,var(--gold));color:#fff;border:none;padding:14px 28px;border-radius:12px;font-weight:bold;cursor:pointer;font-size:15px;transition:opacity .2s;width:100%}
+  .btn-gold:hover{opacity:.9}
+  .btn-gold:disabled{opacity:.35;cursor:not-allowed}
+  .btn-outline{background:transparent;border:1px solid var(--border);color:#a090c0;padding:12px 20px;border-radius:10px;cursor:pointer;font-size:13px;transition:all .2s;width:100%}
+  .btn-outline:hover{border-color:var(--gold);color:var(--gold)}
+  .type-opt{background:#080518;border:2px solid var(--border);border-radius:14px;padding:16px;cursor:pointer;transition:all .2s}
+  .type-opt:hover{border-color:var(--gold)}
+  .type-opt.selected{border-color:var(--gold);background:#1a1040;box-shadow:0 0 12px #d4af3730}
+  .sub-opt{background:#0d0922;border:1px solid var(--border);border-radius:10px;padding:12px 14px;cursor:pointer;transition:all .2s;font-size:13px}
+  .sub-opt:hover{border-color:#a090c0}
+  .sub-opt.selected{border-color:var(--gold);background:#1a1040}
+  .step-dot{width:8px;height:8px;border-radius:50%;background:var(--border);transition:background .3s;display:inline-block}
+  .step-dot.done{background:var(--gold)}
+  .step-dot.current{background:var(--purple);box-shadow:0 0 6px var(--purple)}
+  .sensor-box{background:#080518;border:1px solid var(--border);border-radius:14px;padding:20px;text-align:center}
+  .heading-big{font-size:56px;font-weight:bold;color:var(--gold);font-family:'Courier New',monospace;line-height:1}
+  .badge-live{display:inline-block;background:#1a1040;border:1px solid var(--purple);border-radius:20px;padding:6px 16px;font-size:13px;font-family:'Courier New',monospace;color:#c8a0ff;min-width:80px}
+  .dir-badge{display:inline-block;background:#0d0922;border:1px solid var(--gold);border-radius:8px;padding:4px 12px;font-size:12px;color:var(--gold);margin-top:6px}
+  .info-row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #1a1040}
+  .info-row:last-child{border-bottom:none}
+  .result-prose h2{color:var(--gold);font-size:1.05rem;margin:20px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--border);font-family:serif}
+  .result-prose h3{color:#c8a0ff;font-size:.95rem;margin:14px 0 6px}
+  .result-prose p{line-height:1.85;margin-bottom:10px;color:#c8bfe0;font-size:.92rem}
+  .result-prose strong{color:#f6e6c3}
+  .result-prose ul,.result-prose ol{padding-left:18px;margin:0 0 10px}
+  .result-prose li{margin-bottom:4px;color:#c8bfe0;font-size:.92rem;line-height:1.7}
+  .cat-tag{background:#0a1a0a;border:1px solid #22c55e44;border-radius:8px;padding:8px 12px;margin-bottom:6px}
+  .hung-tag{background:#1a0808;border:1px solid #ef444444;border-radius:8px;padding:8px 12px;margin-bottom:6px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .spinner{width:48px;height:48px;border:3px solid var(--border);border-top-color:var(--gold);border-radius:50%;animation:spin 1s linear infinite;margin:0 auto}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+  .fade-up{animation:fadeUp .4s ease both}
+  ::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:#0a0723}::-webkit-scrollbar-thumb{background:#3d2060;border-radius:3px}
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav style="background:#06041299;backdrop-filter:blur(12px);border-bottom:1px solid var(--border)" class="sticky top-0 z-50 px-5 py-3 flex items-center justify-between">
+  <a href="/" style="text-decoration:none" class="flex items-center gap-2">
+    <div style="background:#8b2020;border-radius:8px;width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-size:17px;color:#f6e6c3;font-family:serif">占</div>
+    <div>
+      <div class="font-bold text-sm" style="font-family:serif">Tử Vi <span style="background:linear-gradient(90deg,#a855f7,var(--gold));-webkit-background-clip:text;-webkit-text-fill-color:transparent">AI</span></div>
+      <div class="mono text-xs" style="color:var(--dim)">Phong Thủy · Nhà Ở</div>
+    </div>
+  </a>
+  <div class="flex gap-3 items-center">
+    <a href="/phongthuy/" class="mono text-xs" style="color:var(--dim);text-decoration:none">Đất Đai</a>
+    <a href="/app/" class="mono text-xs" style="color:var(--dim);text-decoration:none">Tử Vi</a>
+  </div>
+</nav>
+
+<!-- ══════════════════════════════════
+     SCREEN: HERO
+══════════════════════════════════ -->
+<div id="screen-hero" class="screen active">
+  <section class="px-4 pt-14 pb-10 text-center max-w-2xl mx-auto">
+    <div class="mono text-xs mb-4 inline-flex items-center gap-2 px-3 py-1 rounded-full" style="background:#d4af3715;border:1px solid #d4af3730;color:var(--gold)">
+      🏠 Bát Trạch Minh Cảnh · Phone Sensor
+    </div>
+    <h1 class="text-3xl font-bold mb-3" style="font-family:serif;line-height:1.35">
+      Phong Thủy Nhà Ở<br/>
+      <span style="color:var(--gold)">Chính Xác Bằng Cảm Biến</span>
+    </h1>
+    <p class="text-sm mb-8" style="color:#9080b0;line-height:1.8">
+      Dùng <strong style="color:#c8bfe0">la bàn điện thoại</strong> đo hướng nhà thực tế.<br/>
+      AI phân tích <strong style="color:#c8bfe0">Bát Trạch · Cung Phi · Bố Trí Phòng</strong> theo cổ pháp.
+    </p>
+    <button onclick="goTo('buildingType')" class="btn-gold text-base py-4 px-10" style="width:auto">
+      🏠 Bắt Đầu Phân Tích Nhà
+    </button>
+    <p class="mono text-xs mt-3" style="color:var(--dim)">Miễn phí · Không cần đăng ký</p>
+  </section>
+
+  <section class="max-w-2xl mx-auto px-4 pb-12">
+    <div class="grid grid-cols-1 gap-4">
+      <div class="card fade-up" style="animation-delay:.1s">
+        <div class="text-lg mb-2">🧭</div>
+        <div class="font-bold mb-1" style="font-family:serif;color:var(--gold)">Đo Bằng Cảm Biến Thật</div>
+        <p class="text-xs" style="color:var(--dim);line-height:1.7">Không ước chừng, không nhập tay. La bàn điện thoại cho kết quả chính xác đến từng độ, giống thiết bị chuyên nghiệp.</p>
+      </div>
+      <div class="card fade-up" style="animation-delay:.2s">
+        <div class="text-lg mb-2">📐</div>
+        <div class="font-bold mb-1" style="font-family:serif;color:var(--gold)">Bát Trạch Tính Trước</div>
+        <p class="text-xs" style="color:var(--dim);line-height:1.7">8 hướng năng lượng (4 cát · 4 hung) được tính sẵn cho từng hướng nhà. AI chỉ cần luận giải và đưa ra giải pháp bố trí cụ thể.</p>
+      </div>
+      <div class="card fade-up" style="animation-delay:.3s">
+        <div class="text-lg mb-2">🏢</div>
+        <div class="font-bold mb-1" style="font-family:serif;color:var(--gold)">Hỗ Trợ Mọi Loại Nhà</div>
+        <p class="text-xs" style="color:var(--dim);line-height:1.7">Nhà trệt · Nhà lầu · Chung cư ban công · Chung cư hành lang · Condo nhiều tòa — mỗi loại có hướng dẫn đo riêng.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ══════════════════════════════════
+     SCREEN: BUILDING TYPE
+══════════════════════════════════ -->
+<div id="screen-buildingType" class="screen">
+  <div class="max-w-2xl mx-auto px-4 pt-8 pb-16">
+    <div class="flex gap-1 mb-6 justify-center">
+      <span class="step-dot current"></span><span class="step-dot"></span><span class="step-dot"></span><span class="step-dot"></span>
+    </div>
+    <h2 class="text-xl font-bold text-center mb-1" style="font-family:serif;color:var(--gold)">Loại Công Trình</h2>
+    <p class="text-xs text-center mb-6" style="color:var(--dim)">Bước 1/4 · Chọn đúng để hướng dẫn đo chính xác</p>
+
+    <div class="grid gap-3 mb-6">
+      <div class="type-opt" onclick="selectType('single')" id="opt-single">
+        <div class="flex items-center gap-3">
+          <span style="font-size:28px">🏡</span>
+          <div>
+            <div class="font-bold" style="font-size:15px">Nhà Trệt / Nhà Phố</div>
+            <div class="text-xs mt-0.5" style="color:var(--dim)">1 tầng · Cửa chính ra đường</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="type-opt" onclick="selectType('multi')" id="opt-multi">
+        <div class="flex items-center gap-3">
+          <span style="font-size:28px">🏠</span>
+          <div>
+            <div class="font-bold" style="font-size:15px">Nhà Lầu</div>
+            <div class="text-xs mt-0.5" style="color:var(--dim)">2 tầng trở lên · Có cầu thang bên trong</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="type-opt" onclick="selectType('apartment')" id="opt-apartment">
+        <div class="flex items-center gap-3">
+          <span style="font-size:28px">🏢</span>
+          <div>
+            <div class="font-bold" style="font-size:15px">Chung Cư / Apartment</div>
+            <div class="text-xs mt-0.5" style="color:var(--dim)">Căn hộ trong tòa nhà nhiều tầng</div>
+          </div>
+        </div>
+        <!-- Sub options for apartment -->
+        <div id="apt-sub" style="display:none;margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+          <p class="text-xs mb-2" style="color:var(--dim)">Trường phái đo hướng:</p>
+          <div class="grid gap-2">
+            <div class="sub-opt selected" onclick="event.stopPropagation();selectAptSub('balcony')" id="sub-balcony">
+              🌞 Hướng ban công (hiện đại — nhìn ra ngoài)
+            </div>
+            <div class="sub-opt" onclick="event.stopPropagation();selectAptSub('door')" id="sub-door">
+              🚪 Hướng cửa căn hộ (cổ điển — ra hành lang)
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="type-opt" onclick="selectType('condo')" id="opt-condo">
+        <div class="flex items-center gap-3">
+          <span style="font-size:28px">🏗️</span>
+          <div>
+            <div class="font-bold" style="font-size:15px">Condo / Nhiều Tòa</div>
+            <div class="text-xs mt-0.5" style="color:var(--dim)">Khu đô thị · Nhiều block · Hành lang chung</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Position guide -->
+    <div id="position-guide" style="display:none" class="card mb-5" style="border-color:#22c55e44;background:#0a1a0a">
+      <div id="guide-content"></div>
+    </div>
+
+    <button class="btn-gold" onclick="goBuildingNext()" id="btn-building-next" disabled>Tiếp theo →</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════
+     SCREEN: SENSOR
+══════════════════════════════════ -->
+<div id="screen-sensor" class="screen">
+  <div class="max-w-2xl mx-auto px-4 pt-8 pb-16">
+    <div class="flex gap-1 mb-6 justify-center">
+      <span class="step-dot done"></span><span class="step-dot current"></span><span class="step-dot"></span><span class="step-dot"></span>
+    </div>
+    <h2 class="text-xl font-bold text-center mb-1" style="font-family:serif;color:var(--gold)">Đo Hướng Nhà</h2>
+    <p class="text-xs text-center mb-6" style="color:var(--dim)">Bước 2/4 · Dùng la bàn điện thoại</p>
+
+    <!-- Instruction banner -->
+    <div id="sensor-instruction" class="card mb-5" style="background:#0d1a0d;border-color:#22c55e44">
+      <p id="instruction-text" class="text-sm" style="color:#c8e0c8;line-height:1.7"></p>
+    </div>
+
+    <!-- Sensor panel -->
+    <div class="sensor-box mb-5">
+      <div class="mb-4">
+        <div class="badge-live" id="live-badge">--- °</div>
+      </div>
+      <div class="heading-big" id="heading-display">---</div>
+      <div class="dir-badge" id="dir-display">Đang chờ cảm biến...</div>
+      <div class="mono text-xs mt-3" id="sensor-status" style="color:var(--dim)">Nhấn nút bên dưới để bật la bàn</div>
+    </div>
+
+    <div class="grid gap-3 mb-4">
+      <button class="btn-outline" onclick="startSensor()" id="btn-start-sensor">▶ Bật La Bàn</button>
+      <button class="btn-gold" onclick="lockSensor()" id="btn-lock" disabled>🔒 Chốt Hướng</button>
+    </div>
+
+    <!-- Locked result -->
+    <div id="sensor-locked" style="display:none" class="card mb-4 text-center" style="border-color:var(--gold)">
+      <div class="text-xs mono mb-1" style="color:var(--dim)">Đã chốt hướng</div>
+      <div class="heading-big" id="locked-heading-display">---</div>
+      <div class="dir-badge" id="locked-dir-display"></div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3">
+      <button class="btn-outline" onclick="goTo('buildingType')">← Quay lại</button>
+      <button class="btn-gold" onclick="goSensorNext()" id="btn-sensor-next" disabled style="width:100%">Tiếp theo →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════
+     SCREEN: MULTI-FLOOR (conditional)
+══════════════════════════════════ -->
+<div id="screen-multifloor" class="screen">
+  <div class="max-w-2xl mx-auto px-4 pt-8 pb-16">
+    <div class="flex gap-1 mb-6 justify-center">
+      <span class="step-dot done"></span><span class="step-dot done"></span><span class="step-dot current"></span><span class="step-dot"></span>
+    </div>
+    <h2 class="text-xl font-bold text-center mb-1" style="font-family:serif;color:var(--gold)">Chi Tiết Nhà Lầu</h2>
+    <p class="text-xs text-center mb-6" style="color:var(--dim)">Bước 3/4 · Vị trí cầu thang ảnh hưởng luồng khí giữa các tầng</p>
+
+    <div class="card mb-5">
+      <label class="text-sm font-bold mb-3 block" style="color:var(--gold)">Số tầng (không tính tầng trệt)</label>
+      <div class="flex gap-3">
+        <button class="sub-opt selected" onclick="selectFloors(1)" id="floor-1" style="flex:1;text-align:center">1 lầu</button>
+        <button class="sub-opt" onclick="selectFloors(2)" id="floor-2" style="flex:1;text-align:center">2 lầu</button>
+        <button class="sub-opt" onclick="selectFloors(3)" id="floor-3" style="flex:1;text-align:center">3 lầu</button>
+        <button class="sub-opt" onclick="selectFloors(4)" id="floor-4" style="flex:1;text-align:center">4+ lầu</button>
+      </div>
+    </div>
+
+    <div class="card mb-5">
+      <label class="text-sm font-bold mb-3 block" style="color:var(--gold)">Vị trí cầu thang</label>
+      <p class="text-xs mb-3" style="color:var(--dim)">Tính từ khi bạn đứng ở cửa chính nhìn vào trong nhà</p>
+      <div class="grid grid-cols-2 gap-3">
+        <button class="sub-opt" onclick="selectStair('front')" id="stair-front">⬆ Phía trước (gần cửa)</button>
+        <button class="sub-opt" onclick="selectStair('back')" id="stair-back">⬇ Phía sau (sâu trong)</button>
+        <button class="sub-opt" onclick="selectStair('left')" id="stair-left">⬅ Bên trái</button>
+        <button class="sub-opt" onclick="selectStair('right')" id="stair-right">➡ Bên phải</button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-3">
+      <button class="btn-outline" onclick="goTo('sensor')">← Quay lại</button>
+      <button class="btn-gold" onclick="goTo('ownerInfo')" style="width:100%">Tiếp theo →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════
+     SCREEN: OWNER INFO
+══════════════════════════════════ -->
+<div id="screen-ownerInfo" class="screen">
+  <div class="max-w-2xl mx-auto px-4 pt-8 pb-16">
+    <div class="flex gap-1 mb-6 justify-center">
+      <span class="step-dot done"></span><span class="step-dot done"></span><span class="step-dot done"></span><span class="step-dot current"></span>
+    </div>
+    <h2 class="text-xl font-bold text-center mb-1" style="font-family:serif;color:var(--gold)">Thông Tin Chủ Nhà</h2>
+    <p class="text-xs text-center mb-6" style="color:var(--dim)">Bước 4/4 · Không bắt buộc — giúp AI luận giải hợp mệnh</p>
+
+    <div class="card mb-4">
+      <label class="text-sm font-bold mb-3 block" style="color:var(--gold)">Giới tính chủ nhà</label>
+      <div class="flex gap-3">
+        <button class="sub-opt" onclick="selectGender('male')" id="g-male" style="flex:1;text-align:center">👨 Nam</button>
+        <button class="sub-opt" onclick="selectGender('female')" id="g-female" style="flex:1;text-align:center">👩 Nữ</button>
+      </div>
+    </div>
+
+    <div class="card mb-4">
+      <label class="text-sm font-bold mb-2 block" style="color:var(--gold)">Năm sinh</label>
+      <input type="number" id="birth-year" min="1930" max="2010" placeholder="VD: 1985"
+        class="w-full px-4 py-3 rounded-xl mono text-sm"
+        style="background:#080518;border:1px solid var(--border);color:#f1e8d0;outline:none"/>
+    </div>
+
+    <div class="card mb-6">
+      <label class="text-sm font-bold mb-3 block" style="color:var(--gold)">Mục đích sử dụng</label>
+      <div class="grid grid-cols-2 gap-2">
+        <button class="sub-opt selected" onclick="selectPurpose('nhà ở')" id="p-home">🏠 Nhà ở</button>
+        <button class="sub-opt" onclick="selectPurpose('cho thuê')" id="p-rent">💰 Cho thuê</button>
+        <button class="sub-opt" onclick="selectPurpose('kinh doanh')" id="p-biz">🏪 Kinh doanh</button>
+        <button class="sub-opt" onclick="selectPurpose('văn phòng')" id="p-office">💼 Văn phòng</button>
+      </div>
+    </div>
+
+    <!-- Summary before analyze -->
+    <div class="card mb-6" id="summary-box" style="border-color:var(--gold)">
+      <div class="text-xs mono mb-2" style="color:var(--dim)">Thông tin phân tích</div>
+      <div id="summary-content"></div>
+    </div>
+
+    <button class="btn-gold" onclick="startAnalysis()">🔮 Phân Tích Phong Thủy</button>
+    <button class="btn-outline mt-3" onclick="goTo('sensor')">← Quay lại</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════
+     SCREEN: ANALYZING
+══════════════════════════════════ -->
+<div id="screen-analyzing" class="screen">
+  <div class="max-w-2xl mx-auto px-4 pt-20 pb-16 text-center">
+    <div class="spinner mb-8"></div>
+    <h2 class="text-lg font-bold mb-2" style="font-family:serif;color:var(--gold)">Đang Phân Tích Phong Thủy</h2>
+    <p class="text-xs" style="color:var(--dim)">Bát Trạch · Cung Phi · Bố Trí Phòng...</p>
+    <div class="mt-6 mono text-xs" id="analyze-phase" style="color:var(--purple)">Đang tính toán Bát Trạch...</div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════
+     SCREEN: RESULT
+══════════════════════════════════ -->
+<div id="screen-result" class="screen">
+  <div class="max-w-2xl mx-auto px-4 pt-8 pb-20">
+
+    <!-- Header card -->
+    <div class="card mb-5 text-center" style="border-color:var(--gold);background:linear-gradient(135deg,#0d0922,#120930)">
+      <div class="text-2xl mb-1" id="res-trigram"></div>
+      <div class="text-lg font-bold mb-1" style="font-family:serif;color:var(--gold)" id="res-direction"></div>
+      <div class="mono text-xs mb-3" id="res-heading-txt" style="color:var(--dim)"></div>
+      <div class="flex gap-2 justify-center flex-wrap" id="res-tags"></div>
+    </div>
+
+    <!-- Bat trach quick reference -->
+    <div class="card mb-5">
+      <div class="text-sm font-bold mb-3" style="color:var(--gold)">⚡ Bát Trạch Tóm Tắt</div>
+      <div class="grid grid-cols-1 gap-2" id="bat-trach-cat">
+        <div class="text-xs mono mb-1" style="color:#22c55e">4 HƯỚNG CÁT →</div>
+      </div>
+      <div class="grid grid-cols-1 gap-2 mt-3" id="bat-trach-hung">
+        <div class="text-xs mono mb-1" style="color:#ef4444">4 HƯỚNG HUNG →</div>
+      </div>
+    </div>
+
+    <!-- AI Analysis -->
+    <div class="card mb-5">
+      <div class="text-sm font-bold mb-4" style="color:var(--gold)">🤖 Luận Giải AI — Bát Trạch Minh Cảnh</div>
+      <div class="result-prose" id="analysis-content"></div>
+    </div>
+
+    <!-- TTS -->
+    <div class="card mb-5">
+      <div class="text-sm font-bold mb-3" style="color:var(--gold)">🔊 Nghe Luận Giải</div>
+      <button class="btn-outline" onclick="toggleTTS()" id="btn-tts">▶ Nghe bài luận giải</button>
+      <div id="tts-status" class="mono text-xs mt-2" style="color:var(--dim);display:none"></div>
+    </div>
+
+    <!-- Land link -->
+    <div class="card mb-5" style="background:#0a1a0a;border-color:#22c55e44">
+      <div class="flex items-start gap-3">
+        <span style="font-size:24px">🏔</span>
+        <div>
+          <div class="font-bold text-sm mb-1" style="color:#22c55e">Bạn Cũng Muốn Phân Tích Đất?</div>
+          <p class="text-xs mb-3" style="color:var(--dim);line-height:1.6">Phong thủy đất đai ảnh hưởng đến cả gia tộc qua nhiều đời. Vẽ ranh giới đất trên bản đồ và nhận phân tích Loan Đầu Hình Thế.</p>
+          <a id="land-link" href="/phongthuy/" class="btn-outline text-xs py-2 px-4 inline-block" style="width:auto;text-decoration:none">→ Phân Tích Đất Đai</a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Actions -->
+    <button class="btn-outline" onclick="resetAll()">🔄 Đo Nhà Khác</button>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════
+// STATE
+// ═══════════════════════════════════
+const state = {
+  buildingType: null,   // 'single'|'multi'|'apartment_balcony'|'apartment_door'|'condo'
+  aptSub: 'balcony',
+  floors: 1,
+  staircasePosition: null,
+  heading: null,
+  ownerGender: null,
+  ownerBirthYear: null,
+  purpose: 'nhà ở',
+};
+
+let sensorActive = false;
+let sensorHandler = null;
+let liveHeading = 0;
+let ttsUtterance = null;
+
+const DIRS = ['BẮC','ĐÔNG BẮC','ĐÔNG','ĐÔNG NAM','NAM','TÂY NAM','TÂY','TÂY BẮC'];
+function headingToDir(h){ return DIRS[Math.round(h/45)%8]; }
+
+// ═══════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════
+function goTo(screenId) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById('screen-' + screenId).classList.add('active');
+  window.scrollTo(0, 0);
+
+  if (screenId === 'sensor') updateSensorInstruction();
+  if (screenId === 'ownerInfo') updateSummary();
+}
+
+// ═══════════════════════════════════
+// BUILDING TYPE
+// ═══════════════════════════════════
+const GUIDES = {
+  single:            { icon:'🏡', steps:['Đứng ở CỬA CHÍNH, bên trong nhà','Lưng quay vào trong, mặt hướng ra đường','Giữ điện thoại thẳng theo hướng nhìn'], note:'Hướng nhà = hướng bạn nhìn ra đường.' },
+  multi:             { icon:'🏠', steps:['Đứng ở CỬA CHÍNH tầng trệt, bên trong','Lưng quay vào trong, mặt hướng ra đường','Giữ điện thoại thẳng theo hướng nhìn'], note:'Hướng nhà lầu tính từ cửa chính tầng trệt.' },
+  apartment_balcony: { icon:'🌞', steps:['Đứng ở BAN CÔNG, bên trong nhà','Lưng quay vào phòng khách','Mặt hướng ra ngoài (hướng đón gió, ánh sáng)'], note:'Hướng ban công = hướng chính của căn hộ (trường phái hiện đại).' },
+  apartment_door:    { icon:'🚪', steps:['Đứng ở CỬA CĂN HỘ, bên trong','Lưng quay vào phòng khách','Mặt hướng ra hành lang'], note:'Hướng cửa ra hành lang = hướng chính (trường phái cổ điển).' },
+  condo:             { icon:'🏗️', steps:['Đứng ở CỬA CĂN HỘ, bên trong','Lưng quay vào phòng khách','Mặt hướng ra hành lang chung'], note:'⚠ Condo nhiều tòa: xác nhận hướng tòa cụ thể của bạn trước khi đo.' },
+};
+
+function selectType(type) {
+  ['single','multi','apartment','condo'].forEach(t => {
+    document.getElementById('opt-'+t).classList.remove('selected');
+  });
+  document.getElementById('opt-'+type).classList.add('selected');
+  document.getElementById('apt-sub').style.display = type === 'apartment' ? 'block' : 'none';
+
+  const resolvedType = type === 'apartment'
+    ? ('apartment_' + state.aptSub)
+    : type;
+  state.buildingType = resolvedType;
+
+  const g = GUIDES[resolvedType];
+  if (g) {
+    document.getElementById('position-guide').style.display = 'block';
+    document.getElementById('guide-content').innerHTML = `
+      <div class="font-bold text-sm mb-2" style="color:#22c55e">${g.icon} Hướng dẫn vị trí đứng</div>
+      ${g.steps.map((s,i) => `<div class="text-xs mb-1.5" style="color:#c8e0c8">📍 ${s}</div>`).join('')}
+      <div class="text-xs mt-2 italic" style="color:var(--gold)">💡 ${g.note}</div>
+    `;
+  }
+  document.getElementById('btn-building-next').disabled = false;
+}
+
+function selectAptSub(sub) {
+  document.getElementById('sub-balcony').classList.toggle('selected', sub === 'balcony');
+  document.getElementById('sub-door').classList.toggle('selected', sub === 'door');
+  state.aptSub = sub;
+  state.buildingType = 'apartment_' + sub;
+  // Refresh guide
+  const g = GUIDES[state.buildingType];
+  if (g) {
+    document.getElementById('guide-content').innerHTML = `
+      <div class="font-bold text-sm mb-2" style="color:#22c55e">${g.icon} Hướng dẫn vị trí đứng</div>
+      ${g.steps.map(s => `<div class="text-xs mb-1.5" style="color:#c8e0c8">📍 ${s}</div>`).join('')}
+      <div class="text-xs mt-2 italic" style="color:var(--gold)">💡 ${g.note}</div>
+    `;
+  }
+}
+
+function goBuildingNext() {
+  if (!state.buildingType) return;
+  goTo('sensor');
+}
+
+// ═══════════════════════════════════
+// SENSOR
+// ═══════════════════════════════════
+function updateSensorInstruction() {
+  const g = GUIDES[state.buildingType] || GUIDES['single'];
+  document.getElementById('instruction-text').innerHTML =
+    g.steps.map(s => `📍 ${s}`).join('<br/>') +
+    `<br/><span style="color:var(--gold)">💡 ${g.note}</span>`;
+}
+
+async function startSensor() {
+  const statusEl = document.getElementById('sensor-status');
+  const startBtn = document.getElementById('btn-start-sensor');
+  const lockBtn  = document.getElementById('btn-lock');
+
+  // iOS 13+ permission
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    try {
+      const perm = await DeviceOrientationEvent.requestPermission();
+      if (perm !== 'granted') { statusEl.textContent = '⚠ Bị từ chối quyền cảm biến.'; return; }
+    } catch(e) { statusEl.textContent = '⚠ Lỗi quyền: ' + e.message; return; }
+  }
+
+  if (sensorActive) return;
+  sensorActive = true;
+
+  startBtn.textContent = '🔄 La bàn đang chạy...';
+  startBtn.style.opacity = '0.6';
+  lockBtn.disabled = false;
+  statusEl.textContent = '📡 Đang đọc cảm biến... Giữ điện thoại theo hướng nhìn rồi nhấn "Chốt Hướng"';
+
+  const evtName = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
+  sensorHandler = (e) => {
+    if (e.alpha == null) return;
+    liveHeading = (360 - e.alpha + 360) % 360;
+    const dir = headingToDir(liveHeading);
+    document.getElementById('live-badge').textContent = Math.round(liveHeading) + '°';
+    document.getElementById('heading-display').textContent = Math.round(liveHeading) + '°';
+    document.getElementById('dir-display').textContent = dir;
+  };
+  window.addEventListener(evtName, sensorHandler, true);
+}
+
+function lockSensor() {
+  if (!sensorActive) return;
+  const evtName = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
+  window.removeEventListener(evtName, sensorHandler, true);
+  sensorActive = false;
+  sensorHandler = null;
+
+  state.heading = liveHeading;
+  const dir = headingToDir(liveHeading);
+
+  document.getElementById('sensor-locked').style.display = 'block';
+  document.getElementById('locked-heading-display').textContent = Math.round(liveHeading) + '°';
+  document.getElementById('locked-dir-display').textContent = dir;
+  document.getElementById('sensor-status').textContent = `✅ Đã chốt: ${Math.round(liveHeading)}° (${dir})`;
+  document.getElementById('btn-start-sensor').textContent = '🔄 Đo lại';
+  document.getElementById('btn-start-sensor').style.opacity = '1';
+  document.getElementById('btn-lock').disabled = true;
+  document.getElementById('btn-sensor-next').disabled = false;
+}
+
+function goSensorNext() {
+  if (state.heading === null) return;
+  const needsMultiFloor = state.buildingType === 'multi';
+  goTo(needsMultiFloor ? 'multifloor' : 'ownerInfo');
+}
+
+// ═══════════════════════════════════
+// MULTI-FLOOR
+// ═══════════════════════════════════
+function selectFloors(n) {
+  [1,2,3,4].forEach(i => document.getElementById('floor-'+i).classList.remove('selected'));
+  document.getElementById('floor-'+n).classList.add('selected');
+  state.floors = n;
+}
+
+function selectStair(pos) {
+  ['front','back','left','right'].forEach(p => document.getElementById('stair-'+p).classList.remove('selected'));
+  document.getElementById('stair-'+pos).classList.add('selected');
+  state.staircasePosition = pos;
+}
+
+// ═══════════════════════════════════
+// OWNER INFO
+// ═══════════════════════════════════
+function selectGender(g) {
+  document.getElementById('g-male').classList.toggle('selected', g === 'male');
+  document.getElementById('g-female').classList.toggle('selected', g === 'female');
+  state.ownerGender = g;
+}
+
+function selectPurpose(p) {
+  ['home','rent','biz','office'].forEach(k => document.getElementById('p-'+k).classList.remove('selected'));
+  const map = {'nhà ở':'home','cho thuê':'rent','kinh doanh':'biz','văn phòng':'office'};
+  document.getElementById('p-'+map[p]).classList.add('selected');
+  state.purpose = p;
+}
+
+function updateSummary() {
+  const dir = headingToDir(state.heading || 0);
+  const typeLabel = {
+    single:'Nhà Trệt / Nhà Phố',
+    multi:`Nhà Lầu ${state.floors} tầng`,
+    apartment_balcony:'Chung Cư (hướng ban công)',
+    apartment_door:'Chung Cư (hướng cửa hành lang)',
+    condo:'Condo / Nhiều Tòa',
+  }[state.buildingType] || state.buildingType;
+
+  document.getElementById('summary-content').innerHTML = `
+    <div class="info-row"><span class="text-xs" style="color:var(--dim)">Loại nhà</span><span class="text-xs font-bold">${typeLabel}</span></div>
+    <div class="info-row"><span class="text-xs" style="color:var(--dim)">Hướng đo được</span><span class="text-xs font-bold gold">${Math.round(state.heading||0)}° · ${dir}</span></div>
+    ${state.buildingType === 'multi' && state.staircasePosition ? `<div class="info-row"><span class="text-xs" style="color:var(--dim)">Cầu thang</span><span class="text-xs">Phía ${{front:'trước',back:'sau',left:'trái',right:'phải'}[state.staircasePosition]}</span></div>` : ''}
+  `;
+}
+
+// ═══════════════════════════════════
+// ANALYSIS
+// ═══════════════════════════════════
+async function startAnalysis() {
+  const yearInput = document.getElementById('birth-year').value;
+  if (yearInput) state.ownerBirthYear = parseInt(yearInput);
+
+  goTo('analyzing');
+  const phases = ['Tính Bát Trạch...','Phân tích hướng nhà...','Luận giải cung phi...','Đề xuất bố trí phòng...'];
+  let pi = 0;
+  const phaseEl = document.getElementById('analyze-phase');
+  const phaseTimer = setInterval(() => { phaseEl.textContent = phases[pi++ % phases.length]; }, 2200);
+
+  try {
+    const payload = {
+      heading: state.heading,
+      buildingType: state.buildingType,
+      floors: state.floors,
+      staircasePosition: state.staircasePosition,
+      ownerBirthYear: state.ownerBirthYear,
+      ownerGender: state.ownerGender,
+      purpose: state.purpose,
+    };
+    const res = await fetch('/api/house/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    clearInterval(phaseTimer);
+    if (!json.success) throw new Error(json.message);
+    showResult(json.analysis, json.dirInfo);
+  } catch(e) {
+    clearInterval(phaseTimer);
+    goTo('ownerInfo');
+    alert('Lỗi phân tích: ' + e.message);
+  }
+}
+
+function showResult(analysis, dirInfo) {
+  const dir = headingToDir(state.heading);
+  const d = dirInfo || {};
+
+  document.getElementById('res-trigram').textContent = d.trigram || '';
+  document.getElementById('res-direction').textContent = dir + ' — ' + (d.trachName || '');
+  document.getElementById('res-heading-txt').textContent = `${Math.round(state.heading)}° · ${d.element || ''} · ${d.group || ''}`;
+
+  // Tags
+  const tags = [d.element, d.group].filter(Boolean);
+  document.getElementById('res-tags').innerHTML = tags.map(t =>
+    `<span class="mono text-xs px-3 py-1 rounded-full" style="background:#1a1040;border:1px solid var(--border);color:#c8a0ff">${t}</span>`
+  ).join('');
+
+  // Bat trach quick ref
+  const catEl = document.getElementById('bat-trach-cat');
+  const hungEl = document.getElementById('bat-trach-hung');
+  if (d.catHuong) {
+    d.catHuong.forEach(h => {
+      catEl.innerHTML += `<div class="cat-tag"><span class="font-bold text-xs" style="color:#22c55e">${h.dir}</span> <span class="text-xs mono" style="color:#6080a0">${h.sao}</span><div class="text-xs mt-0.5" style="color:#9080b0">${h.note}</div></div>`;
+    });
+  }
+  if (d.hungHuong) {
+    d.hungHuong.forEach(h => {
+      hungEl.innerHTML += `<div class="hung-tag"><span class="font-bold text-xs" style="color:#ef4444">${h.dir}</span> <span class="text-xs mono" style="color:#6050a0">${h.sao}</span><div class="text-xs mt-0.5" style="color:#9080b0">${h.note}</div></div>`;
+    });
+  }
+
+  // AI analysis markdown
+  document.getElementById('analysis-content').innerHTML = marked.parse(analysis.fullAnalysis || '');
+
+  // Land link with heading
+  const landUrl = `/phongthuy/?heading=${Math.round(state.heading)}`;
+  document.getElementById('land-link').href = landUrl;
+
+  goTo('result');
+}
+
+// ═══════════════════════════════════
+// TTS (Web Speech API — no key needed)
+// ═══════════════════════════════════
+let ttsPlaying = false;
+
+function toggleTTS() {
+  if (ttsPlaying) {
+    speechSynthesis.cancel();
+    ttsPlaying = false;
+    document.getElementById('btn-tts').textContent = '▶ Nghe bài luận giải';
+    document.getElementById('tts-status').style.display = 'none';
+    return;
+  }
+
+  const text = document.getElementById('analysis-content').innerText;
+  if (!text) return;
+
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = 'vi-VN';
+  utter.rate = 0.88;
+  utter.onend = () => {
+    ttsPlaying = false;
+    document.getElementById('btn-tts').textContent = '▶ Nghe bài luận giải';
+    document.getElementById('tts-status').style.display = 'none';
+  };
+
+  speechSynthesis.speak(utter);
+  ttsPlaying = true;
+  document.getElementById('btn-tts').textContent = '⏹ Dừng';
+  document.getElementById('tts-status').style.display = 'block';
+  document.getElementById('tts-status').textContent = '🔊 Đang đọc... (Web Speech API)';
+}
+
+// ═══════════════════════════════════
+// RESET
+// ═══════════════════════════════════
+function resetAll() {
+  speechSynthesis.cancel();
+  ttsPlaying = false;
+  Object.assign(state, { buildingType:null, aptSub:'balcony', floors:1, staircasePosition:null, heading:null, ownerGender:null, ownerBirthYear:null, purpose:'nhà ở' });
+  document.getElementById('heading-display').textContent = '---';
+  document.getElementById('dir-display').textContent = 'Đang chờ cảm biến...';
+  document.getElementById('live-badge').textContent = '--- °';
+  document.getElementById('sensor-locked').style.display = 'none';
+  document.getElementById('btn-sensor-next').disabled = true;
+  document.getElementById('btn-lock').disabled = true;
+  document.getElementById('btn-start-sensor').textContent = '▶ Bật La Bàn';
+  document.getElementById('btn-start-sensor').style.opacity = '1';
+  document.getElementById('bat-trach-cat').innerHTML = '<div class="text-xs mono mb-1" style="color:#22c55e">4 HƯỚNG CÁT →</div>';
+  document.getElementById('bat-trach-hung').innerHTML = '<div class="text-xs mono mb-1" style="color:#ef4444">4 HƯỚNG HUNG →</div>';
+  document.getElementById('birth-year').value = '';
+  ['opt-single','opt-multi','opt-apartment','opt-condo'].forEach(id => document.getElementById(id).classList.remove('selected'));
+  document.getElementById('btn-building-next').disabled = true;
+  document.getElementById('position-guide').style.display = 'none';
+  document.getElementById('apt-sub').style.display = 'none';
+  goTo('hero');
+}
+</script>
+</body>
+</html>
