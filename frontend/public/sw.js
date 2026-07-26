@@ -1,4 +1,4 @@
-const CACHE = 'tuvi-v6';
+const CACHE = 'tuvi-v10';
 const SHELL = [
   '/app/',
   '/app/index.html',
@@ -32,7 +32,19 @@ self.addEventListener('fetch', e => {
   if (url.pathname.startsWith('/api/') || url.origin !== location.origin) return;
   if (e.request.method !== 'GET') return;
 
-  // Shell: cache-first
+  // HTML/navigation must be network-first so a newly deployed UI is visible
+  // immediately. Fall back to cache only when offline.
+  if (e.request.mode === 'navigate' || url.pathname === '/app/' || url.pathname.endsWith('/index.html')) {
+    e.respondWith(
+      fetch(e.request).then(response => {
+        if (response.ok) caches.open(CACHE).then(c => c.put(e.request, response.clone())).catch(() => {});
+        return response;
+      }).catch(() => caches.match(e.request))
+    );
+    return;
+  }
+
+  // Static assets: cache-first
   e.respondWith(
     caches.match(e.request).then(cached => {
       if (cached) return cached;

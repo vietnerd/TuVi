@@ -4,12 +4,50 @@ const express = require('express');
 const { makeSessionAuthMiddleware } = require('../middleware/sessionAuth');
 const { makeOwnershipChecker } = require('../middleware/ownership');
 const { checkEntitlement }     = require('../services/entitlementService');
+const { getSubscription, consumeQuota, releaseQuota } = require('../services/subscriptionService');
+const { writeGrants } = require('../services/grantService');
+const { getOrGenerateReadingBundle, BUNDLE_IDS } = require('../services/readingBundleService');
 const {
   evaluatePaidState,
   claimPaidSlot,
   finalizePaidAnswer,
   failPaidAnswer,
 } = require('../services/paidAnswerService');
+
+// Distinct from tuviProfiles.js's SUBSCRIPTION_KEY = 'tuvi' (limits NEW
+// PROFILE creation to 4/month under the old tuvi.monthly product) — that is
+// a different quota for a different action. Reusing the same key here would
+// silently merge "profiles created" and "answers generated" into one counter.
+const TUVI_SUBSCRIPTION_KEY = 'tuvi_answers';
+const PROFILE_SUBSCRIPTION_KEY = 'tuvi';
+
+async function grantProfileFromSubscription(db, uid, profileId, consumeProfileQuota) {
+  const existing = await checkEntitlement(db, uid, 'tuvi.questions.full', 'profile', profileId);
+  if (existing.granted) return { granted:true, alreadyGranted:true };
+  if (consumeProfileQuota) {
+    const quota = await consumeQuota(db, uid, PROFILE_SUBSCRIPTION_KEY);
+    if (!quota.allowed) return { granted:false, reason:quota.reason };
+  }
+  try {
+    // Recheck after quota claim to avoid writing duplicate grants when two
+    // question taps race. A duplicate quota unit is returned immediately.
+    const raced = await checkEntitlement(db, uid, 'tuvi.questions.full', 'profile', profileId);
+    if (raced.granted) {
+      if (consumeProfileQuota) await releaseQuota(db, uid, PROFILE_SUBSCRIPTION_KEY).catch(() => {});
+      return { granted:true, alreadyGranted:true };
+    }
+    const now = new Date();
+    await db.runTransaction(async tx => {
+      writeGrants(tx, db, uid, `bundle-profile-${profileId}`, 'subscription',
+        [{ capability:'tuvi.questions.full', scopeType:'profile', scopeParam:'profileId' }],
+        { profileId, uid }, now);
+    });
+    return { granted:true, alreadyGranted:false };
+  } catch (error) {
+    if (consumeProfileQuota) await releaseQuota(db, uid, PROFILE_SUBSCRIPTION_KEY).catch(() => {});
+    throw error;
+  }
+}
 
 /**
  * Factory — injects db, firebaseAuth, and callDeepSeekForQuestion for testability.
@@ -22,19 +60,24 @@ const {
  *     400 { error:'MISSING_QID' }
  *     401 { error:'MISSING_TOKEN'|'INVALID_TOKEN' }
  *     403 { error:'ENTITLEMENT_REQUIRED'|'ENTITLEMENT_EXPIRED'|'ENTITLEMENT_NOT_YET_VALID' }
+ *     403 { error:'QUOTA_EXCEEDED' }              — bundle subscriber, monthly answer quota used up
  *     404 { error:'PROFILE_NOT_FOUND'|'QUESTION_NOT_FOUND' }
  *     409 { error:'AI_RETRY_EXHAUSTED', lastError }
  *     502 { error:'AI_TIMEOUT'|'AI_ERROR' }
  */
-function makeRouter({ db, firebaseAuth, callDeepSeekForQuestion, opts = {} }) {
+function makeRouter({ db, firebaseAuth, callDeepSeekForQuestion, callDeepSeekForReadingBundle, opts = {} }) {
   const router         = express.Router();
   const sessionAuth     = opts.sessionAuth ?? makeSessionAuthMiddleware(db, opts);
   const checkOwnership = makeOwnershipChecker(db);
 
   router.post('/profiles/:profileId/question-answer', sessionAuth, async (req, res) => {
     const { profileId } = req.params;
-    const { qId }       = req.body || {};
+    const { qId, lang }  = req.body || {};
     const uid           = req.auth.uid;
+    // lang only affects a brand-new generation — an already-cached answer
+    // for this qId returns as-is regardless (per-language caching is a
+    // follow-up; see freeAnswer.js's matching note).
+    const answerLang     = lang === 'en' ? 'en' : 'vi';
 
     try {
       // 1. Body validation (cheap — before any Firestore reads)
@@ -53,15 +96,53 @@ function makeRouter({ db, firebaseAuth, callDeepSeekForQuestion, opts = {} }) {
       }
       const question = questionSnap.data();
 
-      // 4. Entitlement check: one active grant matching capability + profile scope is enough
-      const ent = await checkEntitlement(db, uid, 'tuvi.questions.full', 'profile', profileId);
+      // 4. Access check: EITHER the legacy permanent boolean grant (old
+      // one-time tuvi.questions.full purchases, and the NOPAY9 internal
+      // code — unlimited, never quota-metered) OR an active bundle
+      // subscription with its monthly answer quota not yet fully spent.
+      // Quota is not consumed here — only at step 7, when a genuinely NEW
+      // answer is about to be claimed (cache hits below cost nothing).
+      let ent = await checkEntitlement(db, uid, 'tuvi.questions.full', 'profile', profileId);
+      let usingSubscriptionQuota = false;
       if (!ent.granted) {
-        const codeMap = {
-          EXPIRED:       'ENTITLEMENT_EXPIRED',
-          NOT_YET_VALID: 'ENTITLEMENT_NOT_YET_VALID',
-          NOT_FOUND:     'ENTITLEMENT_REQUIRED',
-        };
-        return res.status(403).json({ error: codeMap[ent.reason] ?? 'ENTITLEMENT_REQUIRED' });
+        const profileSub = callDeepSeekForReadingBundle
+          ? await getSubscription(db, uid, PROFILE_SUBSCRIPTION_KEY)
+          : { isActive:false };
+        const legacySub = await getSubscription(db, uid, TUVI_SUBSCRIPTION_KEY);
+        if (profileSub.isActive && callDeepSeekForReadingBundle) {
+          const grant = await grantProfileFromSubscription(db, uid, profileId, true);
+          if (!grant.granted) return res.status(403).json({ error:grant.reason === 'QUOTA_EXCEEDED' ? 'QUOTA_EXCEEDED' : 'ENTITLEMENT_REQUIRED' });
+          ent = { granted:true };
+        } else if (legacySub.isActive && callDeepSeekForReadingBundle) {
+          // Existing subscribers bought the previous 10-answer wording. Give
+          // the current profile its complete bundle during the transition.
+          await grantProfileFromSubscription(db, uid, profileId, false);
+          ent = { granted:true };
+        } else if (!legacySub.isActive) {
+          const codeMap = {
+            EXPIRED:       'ENTITLEMENT_EXPIRED',
+            NOT_YET_VALID: 'ENTITLEMENT_NOT_YET_VALID',
+            NOT_FOUND:     'ENTITLEMENT_REQUIRED',
+          };
+          return res.status(403).json({ error: codeMap[ent.reason] ?? 'ENTITLEMENT_REQUIRED' });
+        } else {
+          // Legacy/test path: meter individual new answers as before.
+          usingSubscriptionQuota = true;
+        }
+      }
+
+      // Production two-call path: all eight full sections come from one
+      // cached bundle. No per-question DeepSeek call and no per-answer quota.
+      if (callDeepSeekForReadingBundle && ent.granted) {
+        const profileSnap = await db.collection('users').doc(uid).collection('profiles').doc(profileId).get();
+        const bundle = await getOrGenerateReadingBundle(
+          db, uid, profileId, profileSnap.data() || {}, answerLang, callDeepSeekForReadingBundle,
+        );
+        if (bundle.status === 'processing') {
+          res.set('Retry-After', '3');
+          return res.status(202).json({ status:'processing', retryAfter:3 });
+        }
+        return res.json({ status:'done', answer:{ qId, text:bundle.answers[qId], analysisAsOf:new Date() }, source:'paid', bundleReady:true });
       }
 
       // 5. Free-answer cache (always serve if present — free slot counts as a cached answer)
@@ -104,10 +185,24 @@ function makeRouter({ db, firebaseAuth, callDeepSeekForQuestion, opts = {} }) {
         return res.status(409).json({ error: 'AI_RETRY_EXHAUSTED', lastError: stateResult.lastError });
       }
 
+      // 6.5 A genuinely NEW answer is about to be generated — this is the
+      // one point that actually costs an AI call, so quota (if this request
+      // is relying on the subscription rather than a permanent grant) is
+      // consumed here, not at step 4. Released below if the AI call fails.
+      if (usingSubscriptionQuota) {
+        const quota = await consumeQuota(db, uid, TUVI_SUBSCRIPTION_KEY);
+        if (!quota.allowed) {
+          return res.status(403).json({ error: 'QUOTA_EXCEEDED' });
+        }
+      }
+
       // 7. Claim slot (UNCLAIMED or RETRY)
       const claimResult = await claimPaidSlot(db, uid, profileId, qId);
       if (!claimResult.claimed) {
-        // Race: another request claimed between our read and transaction
+        // Race: another request claimed between our read and transaction —
+        // give back the quota unit consumed above, the OTHER request's own
+        // pass through this same code already consumed one for real.
+        if (usingSubscriptionQuota) await releaseQuota(db, uid, TUVI_SUBSCRIPTION_KEY).catch(() => {});
         res.set('Retry-After', '3');
         return res.status(202).json({ status: 'processing', retryAfter: 3 });
       }
@@ -122,7 +217,7 @@ function makeRouter({ db, firebaseAuth, callDeepSeekForQuestion, opts = {} }) {
 
       // 9. Call DeepSeek synchronously (blocks ≤45 s — intentional for Cloud Run safety)
       try {
-        const text = await callDeepSeekForQuestion(question, profileData);
+        const text = await callDeepSeekForQuestion(question, profileData, answerLang);
         const { written } = await finalizePaidAnswer(db, uid, profileId, claimId, qId, text);
         if (written) {
           return res.json({
@@ -139,12 +234,33 @@ function makeRouter({ db, firebaseAuth, callDeepSeekForQuestion, opts = {} }) {
           ? 'AI_TIMEOUT'
           : 'AI_ERROR';
         await failPaidAnswer(db, uid, profileId, claimId, qId, errorCode).catch(() => {});
+        if (usingSubscriptionQuota) await releaseQuota(db, uid, TUVI_SUBSCRIPTION_KEY).catch(() => {});
         return res.status(502).json({ error: errorCode });
       }
 
     } catch (err) {
       console.error('[question-answer]', err);
       if (!res.headersSent) res.status(500).json({ error: 'INTERNAL_ERROR' });
+    }
+  });
+
+  // Paid/granted profiles can fetch the complete cached reading in one call.
+  // Full text is never returned to anonymous preview clients.
+  router.get('/profiles/:profileId/reading-bundle', sessionAuth, async (req, res) => {
+    const { profileId } = req.params;
+    const uid = req.auth.uid;
+    try {
+      const owns = await checkOwnership(uid, profileId);
+      if (!owns) return res.status(404).json({ error:'PROFILE_NOT_FOUND' });
+      const ent = await checkEntitlement(db, uid, 'tuvi.questions.full', 'profile', profileId);
+      if (!ent.granted) return res.status(403).json({ error:'ENTITLEMENT_REQUIRED' });
+      const snap = await db.collection('users').doc(uid).collection('profiles').doc(profileId).get();
+      const bundle = snap.data()?.readingBundle;
+      if (bundle?.status !== 'done' || !bundle.answers) return res.status(409).json({ error:'BUNDLE_NOT_READY' });
+      return res.json({ answers:Object.fromEntries(BUNDLE_IDS.map(id => [id, bundle.answers[id]])), generatedAt:bundle.generatedAt || null });
+    } catch (error) {
+      console.error('[reading-bundle]', error);
+      return res.status(500).json({ error:'INTERNAL_ERROR' });
     }
   });
 

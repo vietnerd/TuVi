@@ -148,17 +148,22 @@ function makeEmptyDb() {
 // ── CLI entry point ───────────────────────────────────────────────────────────
 
 async function main() {
-  const args       = process.argv.slice(2);
-  const dryRun     = args.includes('--dry-run');
-  const isEmulator = !!process.env.FIRESTORE_EMULATOR_HOST;
+  const args              = process.argv.slice(2);
+  const dryRun            = args.includes('--dry-run');
+  const isEmulator        = !!process.env.FIRESTORE_EMULATOR_HOST;
+  // Deliberate escape hatch to seed real production Firestore (uses default
+  // GOOGLE_APPLICATION_CREDENTIALS, same as the running backend). Must be
+  // passed explicitly — this is the guardrail, not FIRESTORE_EMULATOR_HOST.
+  const confirmProduction = args.includes('--confirm-production');
 
-  if (!isEmulator) {
+  if (!isEmulator && !confirmProduction) {
     if (!dryRun) {
       console.error(
         '[seed-promos] Refusing to run: no emulator detected and --dry-run not set.\n\n' +
         'Options:\n' +
         '  --dry-run                              Preview what would be seeded (no Firestore needed)\n' +
-        '  FIRESTORE_EMULATOR_HOST=localhost:8080  Write to local emulator\n',
+        '  FIRESTORE_EMULATOR_HOST=localhost:8080  Write to local emulator\n' +
+        '  --confirm-production                    Write to PRODUCTION Firestore (uses GOOGLE_APPLICATION_CREDENTIALS) — combine with --dry-run first to preview\n',
       );
       process.exit(1);
     }
@@ -174,7 +179,10 @@ async function main() {
   const db = admin.firestore();
 
   const promos = require('./promos-v1.json');
-  console.log(`[seed-promos] mode=${dryRun ? 'DRY-RUN (emulator diff)' : 'EMULATOR WRITE'}`);
+  const modeLabel = dryRun
+    ? (isEmulator ? 'DRY-RUN (emulator diff)' : 'DRY-RUN (production diff — no writes)')
+    : (isEmulator ? 'EMULATOR WRITE' : 'PRODUCTION WRITE');
+  console.log(`[seed-promos] mode=${modeLabel}`);
   console.log(`[seed-promos] seeding ${promos.length} promo code(s)…`);
 
   const results = await seedPromos(db, promos, { dryRun });

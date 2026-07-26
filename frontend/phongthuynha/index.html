@@ -6,64 +6,78 @@
 <title>Phong Thủy Nhà · Bát Trạch · tuviai.net</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<!-- Vendored (shared with /app) — sanitizes AI markdown before innerHTML. -->
+<script src="/app/vendor/dompurify.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-auth-compat.js"></script>
 <style>
-  :root{--gold:#d4af37;--purple:#7b2ff7;--bg:#020208;--card:#0a0723;--border:#2d1860;--dim:#6050a0}
+  :root{--gold:#704b0d;--purple:#8c1d1d;--bg:#f2e6cb;--card:#fbf4e4;--border:#8d6426;--dim:#4b3824}
   *{box-sizing:border-box;margin:0;padding:0}
-  body{background:var(--bg);color:#f1e8d0;font-family:'Georgia',serif;min-height:100vh}
-  .mono{font-family:'Courier New',monospace}
+  body{background:var(--bg);color:#2f2115;font-family:'Georgia',serif;font-weight:500;min-height:100vh}
+  .mono{font-family:'Courier New',monospace;font-weight:600}
+  .text-xs{font-weight:600}
   .gold{color:var(--gold)}
   .screen{display:none}.screen.active{display:block}
   .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:20px}
-  .card.highlight{border-color:var(--gold);box-shadow:0 0 20px #d4af3720}
-  .btn-gold{background:linear-gradient(135deg,#7b2ff7,#8b2020,var(--gold));color:#fff;border:none;padding:14px 28px;border-radius:12px;font-weight:bold;cursor:pointer;font-size:15px;transition:opacity .2s;width:100%}
+  .card.highlight{border-color:var(--gold);box-shadow:0 0 20px #b5883620}
+  .btn-gold{background:linear-gradient(135deg,#8c1d1d,#8c1d1d,var(--gold));color:#fff;border:none;padding:14px 28px;border-radius:12px;font-weight:bold;cursor:pointer;font-size:15px;transition:opacity .2s;width:100%}
   .btn-gold:hover{opacity:.9}
-  .btn-gold:disabled{opacity:.35;cursor:not-allowed}
-  .btn-outline{background:transparent;border:1px solid var(--border);color:#a090c0;padding:12px 20px;border-radius:10px;cursor:pointer;font-size:13px;transition:all .2s;width:100%}
+  .btn-gold:disabled{opacity:.65;filter:saturate(.7);cursor:not-allowed}
+  .btn-outline{background:var(--card);border:2px solid var(--border);color:#3f2d1c;padding:12px 20px;border-radius:10px;cursor:pointer;font-size:13px;font-weight:700;transition:all .2s;width:100%}
   .btn-outline:hover{border-color:var(--gold);color:var(--gold)}
-  .type-opt{background:#080518;border:2px solid var(--border);border-radius:14px;padding:16px;cursor:pointer;transition:all .2s}
+  .type-opt{background:#efe2c4;border:2px solid var(--border);border-radius:14px;padding:16px;cursor:pointer;transition:all .2s;font-weight:600}
   .type-opt:hover{border-color:var(--gold)}
-  .type-opt.selected{border-color:var(--gold);background:#1a1040;box-shadow:0 0 12px #d4af3730}
-  .sub-opt{background:#0d0922;border:1px solid var(--border);border-radius:10px;padding:12px 14px;cursor:pointer;transition:all .2s;font-size:13px}
-  .sub-opt:hover{border-color:#a090c0}
-  .sub-opt.selected{border-color:var(--gold);background:#1a1040}
+  .type-opt.selected{border-color:var(--gold);background:#f0dfa8;box-shadow:0 0 12px #b5883630}
+  .sub-opt{background:#f5ecd8;border:2px solid var(--border);border-radius:10px;padding:12px 14px;cursor:pointer;transition:all .2s;font-size:13px;font-weight:700;color:#3f2d1c}
+  .sub-opt:hover{border-color:#6b5638}
+  .sub-opt.selected{border-color:var(--gold);background:#f0dfa8}
   .step-dot{width:8px;height:8px;border-radius:50%;background:var(--border);transition:background .3s;display:inline-block}
   .step-dot.done{background:var(--gold)}
   .step-dot.current{background:var(--purple);box-shadow:0 0 6px var(--purple)}
-  .sensor-box{background:#080518;border:1px solid var(--border);border-radius:14px;padding:20px;text-align:center}
+  .sensor-box{background:#efe2c4;border:1px solid var(--border);border-radius:14px;padding:20px;text-align:center}
   .heading-big{font-size:56px;font-weight:bold;color:var(--gold);font-family:'Courier New',monospace;line-height:1}
-  .badge-live{display:inline-block;background:#1a1040;border:1px solid var(--purple);border-radius:20px;padding:6px 16px;font-size:13px;font-family:'Courier New',monospace;color:#c8a0ff;min-width:80px}
-  .dir-badge{display:inline-block;background:#0d0922;border:1px solid var(--gold);border-radius:8px;padding:4px 12px;font-size:12px;color:var(--gold);margin-top:6px}
-  .info-row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #1a1040}
+  .badge-live{display:inline-block;background:#f0dfa8;border:1px solid var(--purple);border-radius:20px;padding:6px 16px;font-size:13px;font-family:'Courier New',monospace;color:#8c1d1d;min-width:80px}
+  .dir-badge{display:inline-block;background:#f5ecd8;border:1px solid var(--gold);border-radius:8px;padding:4px 12px;font-size:12px;color:var(--gold);margin-top:6px}
+  .info-row{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #f0dfa8}
   .info-row:last-child{border-bottom:none}
   .result-prose h2{color:var(--gold);font-size:1.05rem;margin:20px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--border);font-family:serif}
-  .result-prose h3{color:#c8a0ff;font-size:.95rem;margin:14px 0 6px}
-  .result-prose p{line-height:1.85;margin-bottom:10px;color:#c8bfe0;font-size:.92rem}
-  .result-prose strong{color:#f6e6c3}
+  .result-prose h3{color:#8c1d1d;font-size:.95rem;margin:14px 0 6px}
+  .result-prose p{line-height:1.85;margin-bottom:10px;color:#41301f;font-size:.92rem}
+  .result-prose strong{color:#8c1d1d}
   .result-prose ul,.result-prose ol{padding-left:18px;margin:0 0 10px}
-  .result-prose li{margin-bottom:4px;color:#c8bfe0;font-size:.92rem;line-height:1.7}
-  .cat-tag{background:#0a1a0a;border:1px solid #22c55e44;border-radius:8px;padding:8px 12px;margin-bottom:6px}
-  .hung-tag{background:#1a0808;border:1px solid #ef444444;border-radius:8px;padding:8px 12px;margin-bottom:6px}
+  .result-prose li{margin-bottom:4px;color:#41301f;font-size:.92rem;line-height:1.7}
+  .cat-tag{background:#eaf6ea;border:1px solid #22c55e44;border-radius:8px;padding:8px 12px;margin-bottom:6px}
+  .hung-tag{background:#fbeaea;border:1px solid #ef444444;border-radius:8px;padding:8px 12px;margin-bottom:6px}
   @keyframes spin{to{transform:rotate(360deg)}}
   .spinner{width:48px;height:48px;border:3px solid var(--border);border-top-color:var(--gold);border-radius:50%;animation:spin 1s linear infinite;margin:0 auto}
   @keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
   .fade-up{animation:fadeUp .4s ease both}
-  ::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:#0a0723}::-webkit-scrollbar-thumb{background:#3d2060;border-radius:3px}
+  ::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:#fbf4e4}::-webkit-scrollbar-thumb{background:#c9a85a;border-radius:3px}
+  html,body{max-width:100%;overflow-x:hidden}
+  @media(max-width:640px){
+    nav{padding-left:12px!important;padding-right:12px!important;align-items:flex-start!important;gap:8px}
+    nav>a{flex:0 0 auto}
+    nav>div:last-child{display:grid!important;grid-template-columns:repeat(2,max-content);gap:6px 10px!important;justify-content:end}
+    nav>div:last-child a{font-size:10px!important;white-space:nowrap}
+  }
 </style>
 </head>
 <body>
 
 <!-- NAV -->
-<nav style="background:#06041299;backdrop-filter:blur(12px);border-bottom:1px solid var(--border)" class="sticky top-0 z-50 px-5 py-3 flex items-center justify-between">
+<nav style="background:#f2e6cb99;backdrop-filter:blur(12px);border-bottom:1px solid var(--border)" class="sticky top-0 z-50 px-5 py-3 flex items-center justify-between">
   <a href="/" style="text-decoration:none" class="flex items-center gap-2">
-    <div style="background:#8b2020;border-radius:8px;width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-size:17px;color:#f6e6c3;font-family:serif">占</div>
+    <div style="background:#8c1d1d;border-radius:8px;width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-size:17px;color:#d8b878;font-family:serif">占</div>
     <div>
-      <div class="font-bold text-sm" style="font-family:serif">Tử Vi <span style="background:linear-gradient(90deg,#a855f7,var(--gold));-webkit-background-clip:text;-webkit-text-fill-color:transparent">AI</span></div>
-      <div class="mono text-xs" style="color:var(--dim)">Phong Thủy · Nhà Ở</div>
+      <div class="font-bold text-sm" style="font-family:serif">Tử Vi <span style="background:linear-gradient(90deg,#ab2e22,var(--gold));-webkit-background-clip:text;-webkit-text-fill-color:transparent">AI</span></div>
+      <div class="mono text-xs" style="color:var(--dim)">Phong Thủy</div>
     </div>
   </a>
   <div class="flex gap-3 items-center">
-    <a href="/phongthuy/" class="mono text-xs" style="color:var(--dim);text-decoration:none">Đất Đai</a>
-    <a href="/app/" class="mono text-xs" style="color:var(--dim);text-decoration:none">Tử Vi</a>
+    <a href="/iching/" class="mono text-xs" style="color:var(--dim);text-decoration:none">☯ Kinh Dịch</a>
+    <a href="/phongthuy/" class="mono text-xs" style="color:var(--dim);text-decoration:none">🏔 Phong Thủy Đất</a>
+    <a href="/app/" class="mono text-xs" style="color:var(--dim);text-decoration:none">🔮 Tử Vi</a>
+    <a href="#" onclick="event.preventDefault();window.location.assign(accountRecoveryUrl())" class="mono text-xs" style="color:var(--dim);text-decoration:none">👤 Tài khoản</a>
   </div>
 </nav>
 
@@ -72,39 +86,28 @@
 ══════════════════════════════════ -->
 <div id="screen-hero" class="screen active">
   <section class="px-4 pt-14 pb-10 text-center max-w-2xl mx-auto">
-    <div class="mono text-xs mb-4 inline-flex items-center gap-2 px-3 py-1 rounded-full" style="background:#d4af3715;border:1px solid #d4af3730;color:var(--gold)">
-      🏠 Bát Trạch Minh Cảnh · Phone Sensor
+    <div class="mono text-xs mb-4 inline-flex items-center gap-2 px-3 py-1 rounded-full" style="background:#b5883615;border:1px solid #b5883630;color:var(--gold)">
+      🧭 Phong Thủy
     </div>
     <h1 class="text-3xl font-bold mb-3" style="font-family:serif;line-height:1.35">
-      Phong Thủy Nhà Ở<br/>
-      <span style="color:var(--gold)">Chính Xác Bằng Cảm Biến</span>
+      Bạn muốn xem Phong Thủy cho:
     </h1>
-    <p class="text-sm mb-8" style="color:#9080b0;line-height:1.8">
-      Dùng <strong style="color:#c8bfe0">la bàn điện thoại</strong> đo hướng nhà thực tế.<br/>
-      AI phân tích <strong style="color:#c8bfe0">Bát Trạch · Cung Phi · Bố Trí Phòng</strong> theo cổ pháp.
-    </p>
-    <button onclick="goTo('buildingType')" class="btn-gold text-base py-4 px-10" style="width:auto">
-      🏠 Bắt Đầu Phân Tích Nhà
-    </button>
-    <p class="mono text-xs mt-3" style="color:var(--dim)">Miễn phí · Không cần đăng ký</p>
+    <p class="text-sm mb-8" style="color:var(--dim);line-height:1.8">Không cần đăng ký</p>
   </section>
 
   <section class="max-w-2xl mx-auto px-4 pb-12">
-    <div class="grid grid-cols-1 gap-4">
-      <div class="card fade-up" style="animation-delay:.1s">
-        <div class="text-lg mb-2">🧭</div>
-        <div class="font-bold mb-1" style="font-family:serif;color:var(--gold)">Đo Bằng Cảm Biến Thật</div>
-        <p class="text-xs" style="color:var(--dim);line-height:1.7">Không ước chừng, không nhập tay. La bàn điện thoại cho kết quả chính xác đến từng độ, giống thiết bị chuyên nghiệp.</p>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div class="type-opt" onclick="goTo('buildingType')" style="text-align:center">
+        <div style="font-size:40px" class="mb-2">🏠</div>
+        <div class="font-bold mb-2" style="font-family:serif;font-size:18px">Nhà Ở</div>
+        <p class="text-xs mb-3" style="color:var(--dim);line-height:1.7">Hướng nhà, Bát Trạch, bố trí nội thất</p>
+        <p class="text-xs" style="color:var(--dim);line-height:1.7">Dùng la bàn điện thoại đo hướng nhà thực tế</p>
       </div>
-      <div class="card fade-up" style="animation-delay:.2s">
-        <div class="text-lg mb-2">📐</div>
-        <div class="font-bold mb-1" style="font-family:serif;color:var(--gold)">Bát Trạch Tính Trước</div>
-        <p class="text-xs" style="color:var(--dim);line-height:1.7">8 hướng năng lượng (4 cát · 4 hung) được tính sẵn cho từng hướng nhà. AI chỉ cần luận giải và đưa ra giải pháp bố trí cụ thể.</p>
-      </div>
-      <div class="card fade-up" style="animation-delay:.3s">
-        <div class="text-lg mb-2">🏢</div>
-        <div class="font-bold mb-1" style="font-family:serif;color:var(--gold)">Hỗ Trợ Mọi Loại Nhà</div>
-        <p class="text-xs" style="color:var(--dim);line-height:1.7">Nhà trệt · Nhà lầu · Chung cư ban công · Chung cư hành lang · Condo nhiều tòa — mỗi loại có hướng dẫn đo riêng.</p>
+      <div class="type-opt" onclick="location.href='/phongthuy/?entry=chooser'" style="text-align:center">
+        <div style="font-size:40px" class="mb-2">🏔</div>
+        <div class="font-bold mb-2" style="font-family:serif;font-size:18px">Đất Đai</div>
+        <p class="text-xs mb-3" style="color:var(--dim);line-height:1.7">Hình thế khu đất, loan đầu, hướng đất</p>
+        <p class="text-xs" style="color:var(--dim);line-height:1.7">Dùng bản đồ vệ tinh + la bàn</p>
       </div>
     </div>
   </section>
@@ -176,7 +179,7 @@
     </div>
 
     <!-- Position guide -->
-    <div id="position-guide" style="display:none" class="card mb-5" style="border-color:#22c55e44;background:#0a1a0a">
+    <div id="position-guide" style="display:none" class="card mb-5" style="border-color:#22c55e44;background:#eaf6ea">
       <div id="guide-content"></div>
     </div>
 
@@ -196,8 +199,8 @@
     <p class="text-xs text-center mb-6" style="color:var(--dim)">Bước 2/4 · Dùng la bàn điện thoại</p>
 
     <!-- Instruction banner -->
-    <div id="sensor-instruction" class="card mb-5" style="background:#0d1a0d;border-color:#22c55e44">
-      <p id="instruction-text" class="text-sm" style="color:#c8e0c8;line-height:1.7"></p>
+    <div id="sensor-instruction" class="card mb-5" style="background:#eaf6ea;border-color:#22c55e44">
+      <p id="instruction-text" class="text-sm" style="color:#2d5a2d;line-height:1.7"></p>
     </div>
 
     <!-- Sensor panel -->
@@ -291,7 +294,7 @@
       <label class="text-sm font-bold mb-2 block" style="color:var(--gold)">Năm sinh</label>
       <input type="number" id="birth-year" min="1930" max="2010" placeholder="VD: 1985"
         class="w-full px-4 py-3 rounded-xl mono text-sm"
-        style="background:#080518;border:1px solid var(--border);color:#f1e8d0;outline:none"/>
+        style="background:#efe2c4;border:1px solid var(--border);color:#41301f;outline:none"/>
     </div>
 
     <div class="card mb-6">
@@ -334,7 +337,7 @@
   <div class="max-w-2xl mx-auto px-4 pt-8 pb-20">
 
     <!-- Header card -->
-    <div class="card mb-5 text-center" style="border-color:var(--gold);background:linear-gradient(135deg,#0d0922,#120930)">
+    <div class="card mb-5 text-center" style="border-color:var(--gold);background:linear-gradient(135deg,#f5ecd8,#f5ecd8)">
       <div class="text-2xl mb-1" id="res-trigram"></div>
       <div class="text-lg font-bold mb-1" style="font-family:serif;color:var(--gold)" id="res-direction"></div>
       <div class="mono text-xs mb-3" id="res-heading-txt" style="color:var(--dim)"></div>
@@ -358,15 +361,8 @@
       <div class="result-prose" id="analysis-content"></div>
     </div>
 
-    <!-- TTS -->
-    <div class="card mb-5">
-      <div class="text-sm font-bold mb-3" style="color:var(--gold)">🔊 Nghe Luận Giải</div>
-      <button class="btn-outline" onclick="toggleTTS()" id="btn-tts">▶ Nghe bài luận giải</button>
-      <div id="tts-status" class="mono text-xs mt-2" style="color:var(--dim);display:none"></div>
-    </div>
-
     <!-- Land link -->
-    <div class="card mb-5" style="background:#0a1a0a;border-color:#22c55e44">
+    <div class="card mb-5" style="background:#eaf6ea;border-color:#22c55e44">
       <div class="flex items-start gap-3">
         <span style="font-size:24px">🏔</span>
         <div>
@@ -379,6 +375,45 @@
 
     <!-- Actions -->
     <button class="btn-outline" onclick="resetAll()">🔄 Đo Nhà Khác</button>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════
+     SCREEN: QUOTA / BANK QR — Mua hoặc gia hạn gói Phong Thủy
+══════════════════════════════════ -->
+<div id="screen-quota" class="screen">
+  <div class="max-w-md mx-auto px-4 py-8 text-center">
+    <div class="text-2xl mb-2">🔮</div>
+    <h3 class="font-bold text-lg mb-1" style="font-family:serif;color:var(--gold)">Mua / Gia Hạn Gói Phong Thủy</h3>
+    <p class="text-xs mb-5" style="color:var(--dim)">4 lượt phân tích/tháng · dùng chung cho cả Nhà và Đất</p>
+
+    <div id="quota-status-msg" class="card mb-4 text-sm"></div>
+
+    <a id="quota-account-link" href="#" onclick="event.preventDefault();window.location.assign(accountRecoveryUrl())" class="btn-gold mb-3" style="display:block;text-decoration:none">Đăng nhập / Khôi phục gói đã mua</a>
+    <button onclick="startBankQrCheckout()" class="btn-outline mb-4" style="width:100%">Tạo mã thanh toán QR</button>
+
+    <div id="quota-qr-area" style="display:none">
+      <img id="quota-qr-img" class="mx-auto rounded-xl mb-3" style="max-width:260px;border:1px solid var(--border)" />
+      <div class="card mono text-xs text-left mb-3" style="line-height:1.8">
+        <div>Ngân hàng: <span id="quota-bank-name" class="gold font-bold"></span></div>
+        <div>Số TK: <span id="quota-bank-acc" class="gold font-bold"></span></div>
+        <div>Nội dung CK: <span id="quota-bank-ref" class="gold font-bold"></span></div>
+      </div>
+      <p class="text-xs mb-3" style="color:var(--dim)">Sau khi chuyển khoản, hệ thống tự kiểm tra mỗi vài giây — không cần tải lại trang.</p>
+      <div id="quota-waiting-msg" class="text-xs mono gold">⟳ Đang chờ xác nhận thanh toán...</div>
+    </div>
+
+    <div class="card mb-4 text-left" style="padding:14px">
+      <div class="text-xs font-bold mb-2" style="color:var(--gold)">Có mã ưu đãi?</div>
+      <div style="display:flex;gap:8px">
+        <input id="promo-code-input" type="text" placeholder="Nhập mã" autocapitalize="characters"
+          style="flex:1 1 auto;width:100%;min-width:0;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:13px;background:transparent;color:inherit" />
+        <button class="btn-outline" style="width:auto;flex:0 0 auto;white-space:nowrap;padding:8px 14px" onclick="applyPromoCode()">Áp dụng</button>
+      </div>
+      <div id="promo-code-msg" class="text-xs mt-2"></div>
+    </div>
+
+    <button class="btn-outline mt-5" onclick="goTo('ownerInfo')">← Quay lại</button>
   </div>
 </div>
 
@@ -400,10 +435,144 @@ const state = {
 let sensorActive = false;
 let sensorHandler = null;
 let liveHeading = 0;
-let ttsUtterance = null;
+let currentAnalysis = null;
+let currentDirInfo = null;
+let activeFengShuiProfileId = null;
+let restoringFengShuiProfile = false;
+const HOUSE_RETURN_STATE_KEY = 'tuviai_phongthuynha_return_state_v1';
+
+function houseProfileName() {
+  const gender = state.ownerGender === 'female' ? 'Nữ' : 'Nam';
+  const year = state.ownerBirthYear || document.getElementById('birth-year')?.value || '';
+  return `Nhà · ${headingToDir(state.heading || 0)} · ${gender}${year ? ' ' + year : ''}`;
+}
+
+async function saveHouseProfile() {
+  if (restoringFengShuiProfile || !currentAnalysis) return;
+  try {
+    const user = await ensureSession();
+    const body = {
+      kind:'house', displayName:houseProfileName(),
+      input:{ ...state, ownerBirthYear: state.ownerBirthYear || Number(document.getElementById('birth-year')?.value) || null },
+      result:{ analysis:currentAnalysis, dirInfo:currentDirInfo },
+      summary:{ heading:state.heading, direction:headingToDir(state.heading || 0), ownerBirthYear:state.ownerBirthYear || null },
+    };
+    const url = `/api/users/${user.uid}/feng-shui-profiles${activeFengShuiProfileId ? '/' + encodeURIComponent(activeFengShuiProfileId) : ''}`;
+    const response = await fetch(url, { method:activeFengShuiProfileId ? 'PUT' : 'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+    const json = await response.json();
+    if (response.ok) activeFengShuiProfileId = json.profileId;
+    await loadHouseProfileList();
+  } catch (_) {}
+}
+
+async function loadHouseProfile(profileId) {
+  if (!profileId) return;
+  try {
+    const user = await ensureSession();
+    const response = await fetch(`/api/users/${user.uid}/feng-shui-profiles/${encodeURIComponent(profileId)}`, { credentials:'include' });
+    const json = await response.json();
+    if (!response.ok || json.profile?.kind !== 'house') return;
+    restoringFengShuiProfile = true;
+    activeFengShuiProfileId = profileId;
+    Object.assign(state, json.profile.input || {});
+    document.getElementById('birth-year').value = state.ownerBirthYear || '';
+    showResult(json.profile.result?.analysis, json.profile.result?.dirInfo);
+    history.replaceState({}, '', `/phongthuynha/?profile=${encodeURIComponent(profileId)}`);
+  } finally { restoringFengShuiProfile = false; }
+}
+
+async function loadHouseProfileList() {
+  const select = document.getElementById('house-profile-select');
+  if (!select) return;
+  try {
+    const user = await ensureSession();
+    const response = await fetch(`/api/users/${user.uid}/feng-shui-profiles`, { credentials:'include' });
+    const json = await response.json();
+    const profiles = (json.profiles || []).filter(profile => profile.kind === 'house');
+    select.replaceChildren(new Option('＋ Hồ sơ Phong Thủy Nhà mới', ''));
+    profiles.forEach(profile => select.add(new Option(profile.displayName, profile.profileId)));
+    select.value = activeFengShuiProfileId || '';
+  } catch (_) {}
+}
+
+async function initializeHouseProfiles() {
+  const host = document.querySelector('#screen-hero .max-w-2xl, #screen-hero .max-w-xl, #screen-hero > div');
+  if (host && !document.getElementById('house-profile-select')) {
+    const bar = document.createElement('div');
+    bar.className = 'card mb-5';
+    bar.innerHTML = '<label class="text-sm font-bold mb-2 block" style="color:var(--gold)">Hồ Sơ Phong Thủy</label><select id="house-profile-select" class="w-full px-3 py-3 rounded-xl" style="background:#efe2c4;border:1px solid var(--border);color:#41301f" onchange="this.value ? loadHouseProfile(this.value) : resetAll()"><option value="">＋ Hồ sơ Phong Thủy Nhà mới</option></select>';
+    host.insertBefore(bar, host.firstChild);
+  }
+  await loadHouseProfileList();
+  const requested = new URLSearchParams(location.search).get('profile');
+  if (requested) await loadHouseProfile(requested);
+}
+
+function saveHouseReturnState() {
+  try {
+    const activeId = document.querySelector('.screen.active')?.id || 'screen-hero';
+    sessionStorage.setItem(HOUSE_RETURN_STATE_KEY, JSON.stringify({
+      version: 1,
+      screen: activeId.replace(/^screen-/, ''),
+      state,
+      analysis: currentAnalysis,
+      dirInfo: currentDirInfo,
+      birthYear: document.getElementById('birth-year')?.value || '',
+      promoCode: document.getElementById('promo-code-input')?.value || '',
+    }));
+  } catch (_) {}
+}
+
+function restoreHouseReturnState() {
+  const params = new URLSearchParams(location.search);
+  if (params.get('resume') !== 'account') return false;
+  params.delete('resume');
+  history.replaceState({}, '', location.pathname + (params.toString() ? `?${params}` : ''));
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(HOUSE_RETURN_STATE_KEY) || 'null');
+    sessionStorage.removeItem(HOUSE_RETURN_STATE_KEY);
+    if (!saved || saved.version !== 1) return false;
+    Object.assign(state, saved.state || {});
+    currentAnalysis = saved.analysis || null;
+    currentDirInfo = saved.dirInfo || null;
+    const yearInput = document.getElementById('birth-year');
+    const promoInput = document.getElementById('promo-code-input');
+    if (yearInput) yearInput.value = saved.birthYear || '';
+    if (promoInput) promoInput.value = saved.promoCode || '';
+    if (saved.screen === 'result' && currentAnalysis) {
+      showResult(currentAnalysis, currentDirInfo);
+    } else {
+      goTo(saved.screen || 'hero');
+      if (saved.screen === 'quota') updateQuotaAccountStatus();
+    }
+    return true;
+  } catch (_) {
+    sessionStorage.removeItem(HOUSE_RETURN_STATE_KEY);
+    return false;
+  }
+}
 
 const DIRS = ['BẮC','ĐÔNG BẮC','ĐÔNG','ĐÔNG NAM','NAM','TÂY NAM','TÂY','TÂY BẮC'];
 function headingToDir(h){ return DIRS[Math.round(h/45)%8]; }
+
+// Sanitizes AI markdown before innerHTML — marked.parse() alone passes raw
+// inline HTML straight through. Fails CLOSED to plain escaped text if
+// DOMPurify didn't load, never handing raw AI output to innerHTML.
+const SAFE_MD_TAGS = ['p','br','h1','h2','h3','h4','strong','em','b','i','ul','ol','li','blockquote','hr','a','code','pre'];
+function renderSafeMarkdown(md) {
+  const raw = (window.marked && marked.parse) ? marked.parse(String(md || "")) : String(md || "");
+  if (!window.DOMPurify) {
+    const div = document.createElement('div');
+    div.textContent = String(md || "");
+    return div.innerHTML;
+  }
+  return DOMPurify.sanitize(raw, {
+    ALLOWED_TAGS: SAFE_MD_TAGS,
+    ALLOWED_ATTR: ['href'],
+    ALLOWED_URI_REGEXP: /^(?:https?:|mailto:)/i,
+    ALLOW_DATA_ATTR: false,
+  });
+}
 
 // ═══════════════════════════════════
 // NAVIGATION
@@ -415,6 +584,176 @@ function goTo(screenId) {
 
   if (screenId === 'sensor') updateSensorInstruction();
   if (screenId === 'ownerInfo') updateSummary();
+}
+
+// ═══════════════════════════════════
+// AUTH BRIDGE — restore the persisted Firebase user before anonymous fallback
+// (same sequence as frontend/public/index.html, adapted to plain JS)
+// ═══════════════════════════════════
+let sessionReady = false;
+let activeFirebaseUser = null;
+async function ensureSession() {
+  if (sessionReady && activeFirebaseUser) return activeFirebaseUser;
+  const cfgResponse = await fetch('/api/config/firebase');
+  if (!cfgResponse.ok) throw new Error('Không tải được cấu hình đăng nhập');
+  const cfg = await cfgResponse.json();
+  if (!firebase.apps.length) firebase.initializeApp(cfg);
+  const auth = firebase.auth();
+  const restoredUser = await new Promise(resolve => {
+    let unsubscribe = () => {};
+    unsubscribe = auth.onAuthStateChanged(user => { unsubscribe(); resolve(user); });
+  });
+  const user = restoredUser || (await auth.signInAnonymously()).user;
+  const idToken = await user.getIdToken(true);
+  const sessionResponse = await fetch('/api/auth/session', {
+    method: 'POST', credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ idToken }),
+  });
+  if (!sessionResponse.ok) throw new Error('Không tạo được phiên đăng nhập');
+  activeFirebaseUser = user;
+  sessionReady = true;
+  return user;
+}
+
+function accountRecoveryUrl() {
+  saveHouseReturnState();
+  return '/app/?account=1&returnTo=' + encodeURIComponent(location.pathname + '?resume=account');
+}
+
+async function requireVerifiedAccount(messageEl) {
+  const user = await ensureSession();
+  await user.reload();
+  const current = firebase.auth().currentUser;
+  if (!current || current.isAnonymous || !current.emailVerified) {
+    if (messageEl) messageEl.textContent = 'Vui lòng đăng nhập tài khoản đã xác thực để thanh toán hoặc dùng mã ưu đãi.';
+    window.location.assign(accountRecoveryUrl());
+    return null;
+  }
+  return current;
+}
+
+// ═══════════════════════════════════
+// SUBSCRIPTION QUOTA — Bank QR purchase/renewal + polling
+// (Nhà + Đất share ONE pool — phongthuy.monthly)
+// ═══════════════════════════════════
+let quotaPollTimer = null;
+
+async function openQuotaScreen() {
+  goTo('quota');
+  document.getElementById('quota-qr-area').style.display = 'none';
+  document.getElementById('quota-status-msg').textContent = '⟳ Đang kiểm tra tài khoản...';
+  await updateQuotaAccountStatus();
+}
+
+async function updateQuotaAccountStatus() {
+  const statusEl = document.getElementById('quota-status-msg');
+  const accountLink = document.getElementById('quota-account-link');
+  try {
+    const user = await ensureSession();
+    await user.reload();
+    const current = firebase.auth().currentUser;
+    const response = await fetch('/api/subscriptions/phongthuy/status', { credentials:'include' });
+    const subscription = response.ok ? await response.json() : null;
+    const verified = current && !current.isAnonymous && current.emailVerified;
+    accountLink.style.display = verified ? 'none' : 'block';
+    if (!verified) {
+      statusEl.textContent = 'Bạn chưa đăng nhập tài khoản đã xác thực. Đăng nhập để khôi phục gói đã mua.';
+    } else if (subscription?.isActive) {
+      statusEl.textContent = `Đã đăng nhập: ${current.email}. Còn ${Math.max(0, subscription.quotaLimit - subscription.usageThisPeriod)}/${subscription.quotaLimit} lượt Phong Thủy tháng này.`;
+    } else {
+      statusEl.textContent = `Đã đăng nhập: ${current.email}. Tài khoản chưa có gói Phong Thủy đang hoạt động.`;
+    }
+  } catch (error) {
+    accountLink.style.display = 'block';
+    statusEl.textContent = 'Chưa kiểm tra được tài khoản. Bạn có thể đăng nhập/khôi phục rồi thử lại.';
+  }
+}
+
+async function startBankQrCheckout() {
+  const statusEl = document.getElementById('quota-status-msg');
+  document.getElementById('quota-qr-area').style.display = 'none';
+  statusEl.textContent = '⟳ Đang kiểm tra tài khoản...';
+  try {
+    if (!await requireVerifiedAccount(statusEl)) return;
+    statusEl.textContent = '⟳ Đang tạo mã thanh toán...';
+    const r = await fetch('/api/checkout/bank-qr/order', {
+      method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ productId: 'tuviai.bundle.monthly' }),
+    });
+    const j = await r.json();
+    if (r.status === 403 && j.error === 'EMAIL_VERIFICATION_REQUIRED') {
+      window.location.assign(accountRecoveryUrl());
+      return;
+    }
+    if (!j.qrImageUrl) throw new Error(j.error || 'Không tạo được mã QR');
+
+    document.getElementById('quota-status-msg').textContent = 'Quét mã bên dưới để thanh toán:';
+    document.getElementById('quota-qr-img').src = j.qrImageUrl;
+    document.getElementById('quota-bank-name').textContent = j.bank.bankCode;
+    document.getElementById('quota-bank-acc').textContent = j.bank.accountNumber;
+    document.getElementById('quota-bank-ref').textContent = j.bankRefCode;
+    document.getElementById('quota-qr-area').style.display = 'block';
+
+    startQuotaPolling();
+  } catch (e) {
+    document.getElementById('quota-status-msg').textContent = 'Lỗi: ' + e.message;
+  }
+}
+
+function startQuotaPolling() {
+  if (quotaPollTimer) clearInterval(quotaPollTimer);
+  quotaPollTimer = setInterval(async () => {
+    try {
+      const r = await fetch('/api/subscriptions/phongthuy/status', { credentials: 'include' });
+      const j = await r.json();
+      if (j.isActive && j.usageThisPeriod < j.quotaLimit) {
+        clearInterval(quotaPollTimer);
+        quotaPollTimer = null;
+        document.getElementById('quota-waiting-msg').textContent = '✅ Đã xác nhận! Đang tạo báo cáo...';
+        await startAnalysis();
+      }
+    } catch (e) { /* keep polling */ }
+  }, 4000);
+}
+
+const PROMO_ERR_VI = {
+  PROMO_NOT_FOUND: 'Mã không đúng.',
+  PROMO_DISABLED: 'Mã đã bị khóa.',
+  PROMO_EXPIRED: 'Mã đã hết hạn.',
+  PROMO_EXHAUSTED: 'Mã đã hết lượt dùng.',
+  PROMO_USER_LIMIT_EXCEEDED: 'Bạn đã dùng hết lượt của mã này.',
+  MISSING_FIELDS: 'Vui lòng nhập mã ưu đãi.',
+};
+
+async function applyPromoCode() {
+  const code = document.getElementById('promo-code-input').value.trim();
+  const msgEl = document.getElementById('promo-code-msg');
+  if (!code) { msgEl.textContent = PROMO_ERR_VI.MISSING_FIELDS; return; }
+  msgEl.textContent = '⟳ Đang áp dụng...';
+  try {
+    if (!await requireVerifiedAccount(msgEl)) return;
+    const r = await fetch('/api/checkout/promo', {
+      method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    });
+    const j = await r.json();
+    if (r.status === 403 && j.error === 'EMAIL_VERIFICATION_REQUIRED') {
+      window.location.assign(accountRecoveryUrl());
+      return;
+    }
+    if (j.status !== 'redeemed') {
+      msgEl.textContent = 'Lỗi: ' + (PROMO_ERR_VI[j.error] || j.error || 'Không rõ lỗi');
+      return;
+    }
+    msgEl.textContent = '✅ Đã áp dụng — đang tạo báo cáo...';
+    if (quotaPollTimer) { clearInterval(quotaPollTimer); quotaPollTimer = null; }
+    await startAnalysis();
+  } catch (e) {
+    msgEl.textContent = 'Lỗi kết nối: ' + e.message;
+  }
 }
 
 // ═══════════════════════════════════
@@ -445,7 +784,7 @@ function selectType(type) {
     document.getElementById('position-guide').style.display = 'block';
     document.getElementById('guide-content').innerHTML = `
       <div class="font-bold text-sm mb-2" style="color:#22c55e">${g.icon} Hướng dẫn vị trí đứng</div>
-      ${g.steps.map((s,i) => `<div class="text-xs mb-1.5" style="color:#c8e0c8">📍 ${s}</div>`).join('')}
+      ${g.steps.map((s,i) => `<div class="text-xs mb-1.5" style="color:#2d5a2d">📍 ${s}</div>`).join('')}
       <div class="text-xs mt-2 italic" style="color:var(--gold)">💡 ${g.note}</div>
     `;
   }
@@ -462,7 +801,7 @@ function selectAptSub(sub) {
   if (g) {
     document.getElementById('guide-content').innerHTML = `
       <div class="font-bold text-sm mb-2" style="color:#22c55e">${g.icon} Hướng dẫn vị trí đứng</div>
-      ${g.steps.map(s => `<div class="text-xs mb-1.5" style="color:#c8e0c8">📍 ${s}</div>`).join('')}
+      ${g.steps.map(s => `<div class="text-xs mb-1.5" style="color:#2d5a2d">📍 ${s}</div>`).join('')}
       <div class="text-xs mt-2 italic" style="color:var(--gold)">💡 ${g.note}</div>
     `;
   }
@@ -594,6 +933,7 @@ function updateSummary() {
 // ANALYSIS
 // ═══════════════════════════════════
 async function startAnalysis() {
+  await ensureSession();
   const yearInput = document.getElementById('birth-year').value;
   if (yearInput) state.ownerBirthYear = parseInt(yearInput);
 
@@ -615,11 +955,16 @@ async function startAnalysis() {
     };
     const res = await fetch('/api/house/analyze', {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
     const json = await res.json();
     clearInterval(phaseTimer);
+    if (res.status === 403) {
+      await openQuotaScreen();
+      return;
+    }
     if (!json.success) throw new Error(json.message);
     showResult(json.analysis, json.dirInfo);
   } catch(e) {
@@ -630,6 +975,8 @@ async function startAnalysis() {
 }
 
 function showResult(analysis, dirInfo) {
+  currentAnalysis = analysis;
+  currentDirInfo = dirInfo || null;
   const dir = headingToDir(state.heading);
   const d = dirInfo || {};
 
@@ -640,7 +987,7 @@ function showResult(analysis, dirInfo) {
   // Tags
   const tags = [d.element, d.group].filter(Boolean);
   document.getElementById('res-tags').innerHTML = tags.map(t =>
-    `<span class="mono text-xs px-3 py-1 rounded-full" style="background:#1a1040;border:1px solid var(--border);color:#c8a0ff">${t}</span>`
+    `<span class="mono text-xs px-3 py-1 rounded-full" style="background:#f0dfa8;border:1px solid var(--border);color:#8c1d1d">${t}</span>`
   ).join('');
 
   // Bat trach quick ref
@@ -648,64 +995,34 @@ function showResult(analysis, dirInfo) {
   const hungEl = document.getElementById('bat-trach-hung');
   if (d.catHuong) {
     d.catHuong.forEach(h => {
-      catEl.innerHTML += `<div class="cat-tag"><span class="font-bold text-xs" style="color:#22c55e">${h.dir}</span> <span class="text-xs mono" style="color:#6080a0">${h.sao}</span><div class="text-xs mt-0.5" style="color:#9080b0">${h.note}</div></div>`;
+      catEl.innerHTML += `<div class="cat-tag"><span class="font-bold text-xs" style="color:#22c55e">${h.dir}</span> <span class="text-xs mono" style="color:#6b5638">${h.sao}</span><div class="text-xs mt-0.5" style="color:#6b5638">${h.note}</div></div>`;
     });
   }
   if (d.hungHuong) {
     d.hungHuong.forEach(h => {
-      hungEl.innerHTML += `<div class="hung-tag"><span class="font-bold text-xs" style="color:#ef4444">${h.dir}</span> <span class="text-xs mono" style="color:#6050a0">${h.sao}</span><div class="text-xs mt-0.5" style="color:#9080b0">${h.note}</div></div>`;
+      hungEl.innerHTML += `<div class="hung-tag"><span class="font-bold text-xs" style="color:#ef4444">${h.dir}</span> <span class="text-xs mono" style="color:#6b5638">${h.sao}</span><div class="text-xs mt-0.5" style="color:#6b5638">${h.note}</div></div>`;
     });
   }
 
   // AI analysis markdown
-  document.getElementById('analysis-content').innerHTML = marked.parse(analysis.fullAnalysis || '');
+  document.getElementById('analysis-content').innerHTML = renderSafeMarkdown(analysis.fullAnalysis || '');
 
   // Land link with heading
   const landUrl = `/phongthuy/?heading=${Math.round(state.heading)}`;
   document.getElementById('land-link').href = landUrl;
 
   goTo('result');
-}
-
-// ═══════════════════════════════════
-// TTS (Web Speech API — no key needed)
-// ═══════════════════════════════════
-let ttsPlaying = false;
-
-function toggleTTS() {
-  if (ttsPlaying) {
-    speechSynthesis.cancel();
-    ttsPlaying = false;
-    document.getElementById('btn-tts').textContent = '▶ Nghe bài luận giải';
-    document.getElementById('tts-status').style.display = 'none';
-    return;
-  }
-
-  const text = document.getElementById('analysis-content').innerText;
-  if (!text) return;
-
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = 'vi-VN';
-  utter.rate = 0.88;
-  utter.onend = () => {
-    ttsPlaying = false;
-    document.getElementById('btn-tts').textContent = '▶ Nghe bài luận giải';
-    document.getElementById('tts-status').style.display = 'none';
-  };
-
-  speechSynthesis.speak(utter);
-  ttsPlaying = true;
-  document.getElementById('btn-tts').textContent = '⏹ Dừng';
-  document.getElementById('tts-status').style.display = 'block';
-  document.getElementById('tts-status').textContent = '🔊 Đang đọc... (Web Speech API)';
+  saveHouseProfile();
 }
 
 // ═══════════════════════════════════
 // RESET
 // ═══════════════════════════════════
 function resetAll() {
-  speechSynthesis.cancel();
-  ttsPlaying = false;
+  sessionStorage.removeItem(HOUSE_RETURN_STATE_KEY);
+  currentAnalysis = null;
+  currentDirInfo = null;
+  activeFengShuiProfileId = null;
   Object.assign(state, { buildingType:null, aptSub:'balcony', floors:1, staircasePosition:null, heading:null, ownerGender:null, ownerBirthYear:null, purpose:'nhà ở' });
   document.getElementById('heading-display').textContent = '---';
   document.getElementById('dir-display').textContent = 'Đang chờ cảm biến...';
@@ -724,6 +1041,9 @@ function resetAll() {
   document.getElementById('apt-sub').style.display = 'none';
   goTo('hero');
 }
+
+restoreHouseReturnState();
+initializeHouseProfiles();
 </script>
 </body>
 </html>

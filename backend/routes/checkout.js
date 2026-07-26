@@ -4,6 +4,7 @@ const express = require('express');
 const crypto  = require('node:crypto');
 const axios   = require('axios');
 const { makeSessionAuthMiddleware } = require('../middleware/sessionAuth');
+const { makeRequireVerifiedIdentityMiddleware } = require('../middleware/requireVerifiedIdentity');
 const { makeOwnershipChecker } = require('../middleware/ownership');
 const purchaseService = require('../services/purchaseService');
 
@@ -36,7 +37,7 @@ async function defaultCreateZaloPayOrder({
   const rawMac  = `${appId}|${appTransId}|${uid}|${amountMinor}|${appTime}|${embedData}|${items}`;
   const mac     = crypto.createHmac('sha256', key1).update(rawMac).digest('hex');
 
-  const r = await axios.post('https://sb-openapi.zalopay.vn/v2/create', {
+  const r = await axios.post(process.env.ZALOPAY_API_URL || 'https://openapi.zalopay.vn/v2/create', {
     app_id:       appId,
     app_user:     uid,
     app_time:     appTime,
@@ -68,11 +69,13 @@ function mapPurchaseError(err) {
 function makeRouter({ db, firebaseAuth, stripe, opts = {} }) {
   const router                = express.Router();
   const sessionAuth           = opts.sessionAuth ?? makeSessionAuthMiddleware(db, opts);
+  const requireVerifiedIdentity = opts.requireVerifiedIdentity
+    ?? makeRequireVerifiedIdentityMiddleware(firebaseAuth);
   const checkOwnership        = makeOwnershipChecker(db);
   const createPendingPurchase = opts.createPendingPurchase ?? purchaseService.createPendingPurchase;
   const createZaloPayOrder    = opts.createZaloPayOrder ?? defaultCreateZaloPayOrder;
 
-  router.post('/checkout/stripe/session', sessionAuth, async (req, res) => {
+  router.post('/checkout/stripe/session', sessionAuth, requireVerifiedIdentity, async (req, res) => {
     const { profileId } = req.body || {};
     const uid = req.auth.uid;
 
@@ -93,9 +96,14 @@ function makeRouter({ db, firebaseAuth, stripe, opts = {} }) {
         productId: PRODUCT_ID,
         gateway:   'stripe',
         currency:  'usd',
+        payerEmail: req.auth.email,
       });
 
-      const origin  = req.headers.origin || 'https://tuviai.net';
+      // Fixed server-config value, never the request's Origin header — that
+      // header is trivially spoofable outside a real browser (curl/script),
+      // which would otherwise let a caller redirect Stripe's success/cancel
+      // to an arbitrary domain post-checkout.
+      const origin  = process.env.APP_BASE_URL || 'https://tuviai.net';
       const session = await stripe.checkout.sessions.create({
         mode: 'payment',
         line_items: [{
@@ -123,7 +131,7 @@ function makeRouter({ db, firebaseAuth, stripe, opts = {} }) {
     }
   });
 
-  router.post('/checkout/zalopay/order', sessionAuth, async (req, res) => {
+  router.post('/checkout/zalopay/order', sessionAuth, requireVerifiedIdentity, async (req, res) => {
     const { profileId } = req.body || {};
     const uid = req.auth.uid;
 
@@ -147,6 +155,7 @@ function makeRouter({ db, firebaseAuth, stripe, opts = {} }) {
         productId: PRODUCT_ID,
         gateway:   'zalopay',
         currency:  'vnd',
+        payerEmail: req.auth.email,
       });
 
       const order = await createZaloPayOrder({

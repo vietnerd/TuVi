@@ -2,6 +2,8 @@
 
 Ứng dụng luận giải vận mệnh tổng hợp kết hợp **Tử Vi Đẩu Số · Chỉ Tay · Coi Tướng**, sinh ra bài luận giải toàn diện bằng AI (DeepSeek). Người dùng chụp ảnh chỉ tay, khuôn mặt, nhập ngày giờ sinh → lập lá số Tử Vi → AI luận giải ~3500 từ → thanh toán Stripe / ZaloPay để nhận audio / PDF.
 
+> **Current product update — 2026-07-11:** phần mô tả cũ phía dưới còn chứa historical/pre-pivot details. Source of truth mới nhất là `SESSION_HANDOFF.md` §30. UX hiện tại tạo 8 preview luận giải thật từ lá số bằng DeepSeek, cho user chọn 1 phần full miễn phí, và phát giọng Việt bằng OpenAI `gpt-4o-mini-tts`. Quyết định giá chính thức mới nhất của owner là **$4.99/tháng** cho bundle mở toàn bộ Tử Vi + 4 lượt Phong Thủy Nhà/Đất mỗi tháng. Pricing production vẫn chưa bật cho tới khi backend bundle cấp đồng thời cả hai quyền lợi.
+
 ---
 
 ## Mục lục
@@ -56,7 +58,7 @@ tuvi/
 ├── backend/
 │   ├── server.js               # Express 5, tất cả routes
 │   ├── deepseekService.js      # Prompt builder + DeepSeek API
-│   ├── ttsService.js           # FPT TTS + ffmpeg merge audio
+│   ├── ttsService.js           # OpenAI gpt-4o-mini-tts, Vietnamese MP3 audio
 │   ├── almanacService.js       # Lịch vạn niên
 │   └── compatibilityService.js # Sánh đôi logic
 │
@@ -120,7 +122,7 @@ tuvi/
 | Per-palace AI | Google Gemini 2.0 Flash | Optional, fallback có sẵn |
 | Auth / DB | Firebase Admin SDK + Firestore | |
 | Payment | Stripe + ZaloPay | Webhook-based orchestration |
-| TTS | FPT AI TTS + ffmpeg | Ghép file audio |
+| TTS | OpenAI `gpt-4o-mini-tts` | Giọng Việt MP3 từ kết quả đã lưu |
 | Storage | Firebase Cloud Storage | |
 | 3D Background | Three.js + @react-three/fiber + @react-three/drei | Bloom, 25k particles |
 | Particle Physics | simplex-noise (curl noise) | Fluid turbulence |

@@ -129,31 +129,25 @@ async function callDeepSeekLand(analysisData) {
     };
   }
 
-  let response;
-  try {
-    response = await axios.post(
-      `${process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com'}/chat/completions`,
-      {
-        model: 'deepseek-v4-pro',
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
-        ],
-        temperature: 0.65,
-        max_tokens: 3500,
+  const response = await axios.post(
+    `${process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com'}/chat/completions`,
+    {
+      model: 'deepseek-v4-pro',
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      temperature: 0.65,
+      max_tokens: 3500,
+    },
+    {
+      headers: {
+        Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`,
+        'Content-Type': 'application/json',
       },
-      {
-        headers: {
-          Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`,
-          'Content-Type': 'application/json',
-        },
-        timeout: 90000,
-      }
-    );
-  } catch (err) {
-    console.error('❌ DeepSeek land error:', err.response?.status, JSON.stringify(err.response?.data));
-    throw new Error(err.response?.data?.error?.message || err.response?.data?.message || 'Dịch vụ AI tạm thời không khả dụng. Vui lòng thử lại sau.');
-  }
+      timeout: 90000,
+    }
+  );
 
   const fullAnalysis = response.data.choices[0].message.content;
   return {

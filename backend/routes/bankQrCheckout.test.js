@@ -82,11 +82,16 @@ function seedProduct(db, overrides = {}) {
   });
 }
 
-function startServer({ db, opts = {}, realAuth = false }) {
+const verifiedFirebaseAuth = {
+  getUser: async () => ({ email: 'payer@example.com', emailVerified: true }),
+};
+
+function startServer({ db, opts = {}, realAuth = false, firebaseAuth = verifiedFirebaseAuth }) {
   const app = express();
   app.use(bodyParser.json());
   app.use('/api', makeRouter({
     db,
+    firebaseAuth,
     opts: realAuth
       ? {
           getSession: async () => { throw Object.assign(new Error(), { code: 'SESSION_REVOKED' }); },
@@ -182,6 +187,7 @@ test('POST /checkout/bank-qr/order: happy path returns QR and writes bank refere
       assert.equal(purchase.gateway, 'bank_qr');
       assert.equal(purchase.priceSnapshot.currency, 'vnd');
       assert.equal(purchase.bankRefCode, res.body.bankRefCode);
+      assert.equal(purchase.payerEmail, 'payer@example.com');
 
       assert.deepEqual(
         db._get(`purchases_by_bank_ref/${res.body.bankRefCode}`),
@@ -193,14 +199,66 @@ test('POST /checkout/bank-qr/order: happy path returns QR and writes bank refere
   });
 });
 
-test('POST /checkout/bank-qr/order: missing profileId -> 400 MISSING_FIELDS', async () => {
+test('POST /checkout/bank-qr/order: missing profileId for a profile-scoped product -> 400 MISSING_FIELDS', async () => {
   await withSePayEnv(async () => {
     const db = makeMemoryDb();
+    seedProduct(db); // tuvi.questions.full — profile-scoped, so profileId is actually required
     const server = startServer({ db });
     try {
       const res = await post(server, {});
       assert.equal(res.status, 400);
       assert.equal(res.body.error, 'MISSING_FIELDS');
+    } finally {
+      await closeServer(server);
+    }
+  });
+});
+
+test('POST /checkout/bank-qr/order: subscription product succeeds with no profileId at all', async () => {
+  await withSePayEnv(async () => {
+    const db = makeMemoryDb();
+    db._store.set('products/tuvi.monthly', {
+      productId: 'tuvi.monthly',
+      status: 'active',
+      billingModel: 'subscription',
+      subscriptionKey: 'tuvi',
+      periodDays: 30,
+      quota: { metric: 'profiles', limit: 4 },
+      grants: [{ capability: 'tuvi.questions.full', scopeType: 'profile', scopeParam: 'profileId' }],
+      pricing: { vnd: { enabled: true, amountMinor: 100000 } },
+    });
+    const server = startServer({ db });
+    try {
+      const res = await post(server, { productId: 'tuvi.monthly' });
+      assert.equal(res.status, 200);
+      assert.ok(typeof res.body.purchaseId === 'string');
+      const purchase = db._get(`purchases/${res.body.purchaseId}`);
+      assert.equal(purchase.profileId, null);
+      assert.equal(purchase.billingModel, 'subscription');
+    } finally {
+      await closeServer(server);
+    }
+  });
+});
+
+test('POST /checkout/bank-qr/order: subscription product still 404s if caller sends a profileId they do not own', async () => {
+  await withSePayEnv(async () => {
+    const db = makeMemoryDb();
+    db._store.set('products/tuvi.monthly', {
+      productId: 'tuvi.monthly',
+      status: 'active',
+      billingModel: 'subscription',
+      subscriptionKey: 'tuvi',
+      periodDays: 30,
+      quota: { metric: 'profiles', limit: 4 },
+      grants: [],
+      pricing: { vnd: { enabled: true, amountMinor: 100000 } },
+    });
+    const server = startServer({ db });
+    try {
+      const res = await post(server, { productId: 'tuvi.monthly', profileId: 'not_a_real_profile' });
+      assert.equal(res.status, 404);
+      assert.equal(res.body.error, 'NOT_FOUND');
     } finally {
       await closeServer(server);
     }
@@ -248,6 +306,64 @@ test('POST /checkout/bank-qr/order: product not purchasable -> 409 PRODUCT_NOT_P
       const res = await post(server, { profileId: PID });
       assert.equal(res.status, 409);
       assert.equal(res.body.error, 'PRODUCT_NOT_PURCHASABLE');
+    } finally {
+      await closeServer(server);
+    }
+  });
+});
+
+test('POST /checkout/bank-qr/order: unverified email -> 403 EMAIL_VERIFICATION_REQUIRED, no purchase created', async () => {
+  await withSePayEnv(async () => {
+    const db = makeMemoryDb();
+    seedProfile(db);
+    seedProduct(db);
+    const server = startServer({
+      db,
+      firebaseAuth: { getUser: async () => ({ email: null, emailVerified: false }) },
+    });
+    try {
+      const res = await post(server, { profileId: PID });
+      assert.equal(res.status, 403);
+      assert.equal(res.body.error, 'EMAIL_VERIFICATION_REQUIRED');
+      assert.equal(db._store.size, 2); // only the seeded profile + product docs — no purchase, no bank-ref index
+    } finally {
+      await closeServer(server);
+    }
+  });
+});
+
+test('POST /checkout/bank-qr/order: email present but not yet verified -> 403 EMAIL_VERIFICATION_REQUIRED', async () => {
+  await withSePayEnv(async () => {
+    const db = makeMemoryDb();
+    seedProfile(db);
+    seedProduct(db);
+    const server = startServer({
+      db,
+      firebaseAuth: { getUser: async () => ({ email: 'unverified@example.com', emailVerified: false }) },
+    });
+    try {
+      const res = await post(server, { profileId: PID });
+      assert.equal(res.status, 403);
+      assert.equal(res.body.error, 'EMAIL_VERIFICATION_REQUIRED');
+    } finally {
+      await closeServer(server);
+    }
+  });
+});
+
+test('POST /checkout/bank-qr/order: firebaseAuth.getUser throws user-not-found -> 401 INVALID_SESSION', async () => {
+  await withSePayEnv(async () => {
+    const db = makeMemoryDb();
+    seedProfile(db);
+    seedProduct(db);
+    const server = startServer({
+      db,
+      firebaseAuth: { getUser: async () => { throw Object.assign(new Error('no user'), { code: 'auth/user-not-found' }); } },
+    });
+    try {
+      const res = await post(server, { profileId: PID });
+      assert.equal(res.status, 401);
+      assert.equal(res.body.error, 'INVALID_SESSION');
     } finally {
       await closeServer(server);
     }

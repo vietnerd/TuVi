@@ -5,6 +5,7 @@ const assert     = require('node:assert/strict');
 const {
   createPendingPurchase,
   completePurchase,
+  completeStripeRenewal,
 } = require('./purchaseService');
 
 function makeMemoryDb() {
@@ -95,6 +96,52 @@ function seedProduct(db, overrides = {}) {
   });
 }
 
+const SUB_PRODUCT = 'tuvi.monthly';
+const SUB_KEY      = 'tuvi';
+
+function seedSubProduct(db, overrides = {}) {
+  db._store.set(`products/${SUB_PRODUCT}`, {
+    productId:       SUB_PRODUCT,
+    status:          'active',
+    billingModel:    'subscription',
+    subscriptionKey: SUB_KEY,
+    periodDays:      30,
+    quota:           { metric: 'profiles', limit: 4 },
+    renewalDiscount: { onPeriodNumber: 2, percentOff: 20 },
+    grants:          [],
+    pricing: {
+      usd: { enabled: true, amountMinor: 500 },
+      vnd: { enabled: true, amountMinor: 100000 },
+    },
+    ...overrides,
+  });
+}
+
+function seedPendingSubPurchase(db, purchaseId, overrides = {}) {
+  db._store.set(`purchases/${purchaseId}`, {
+    purchaseId,
+    gatewayEventId:        null,
+    providerCheckoutId:    null,
+    providerPaymentId:     null,
+    providerTransactionId: null,
+    uid:                   UID,
+    profileId:             null,
+    productId:             SUB_PRODUCT,
+    gateway:               'bank_qr',
+    status:                'pending',
+    promoCodeHash:         null,
+    grantsSnapshot:        [],
+    priceSnapshot:         { amountMinor: 500, currency: 'usd' },
+    billingModel:          'subscription',
+    subscriptionKey:       SUB_KEY,
+    periodDays:            30,
+    quotaLimit:            4,
+    createdAt:             NOW,
+    paidAt:                null,
+    ...overrides,
+  });
+}
+
 function seedPendingPurchase(db, purchaseId = 'pur_pending', overrides = {}) {
   db._store.set(`purchases/${purchaseId}`, {
     purchaseId,
@@ -178,6 +225,27 @@ test('createPendingPurchase: PRODUCT_NOT_PURCHASABLE when currency disabled', as
     () => createPendingPurchase(db, { uid: UID, profileId: PID, productId: PRODUCT, gateway: 'stripe', currency: 'usd', now: NOW }),
     { code: 'PRODUCT_NOT_PURCHASABLE' },
   );
+});
+
+test('createPendingPurchase: PROFILE_ID_REQUIRED when profile-scoped one-time product called without profileId', async () => {
+  const db = makeMemoryDb();
+  seedProduct(db);
+  await assert.rejects(
+    () => createPendingPurchase(db, { uid: UID, productId: PRODUCT, gateway: 'stripe', currency: 'usd', now: NOW }),
+    { code: 'PROFILE_ID_REQUIRED' },
+  );
+});
+
+test('createPendingPurchase: subscription product with profile-scoped grants still works without profileId', async () => {
+  // tuvi.monthly's grants array is profile-scoped metadata (reused later when
+  // a profile is created under quota) — buying the subscription itself must
+  // not require a profileId regardless of that grants shape.
+  const db = makeMemoryDb();
+  seedSubProduct(db, { grants: [{ capability: 'tuvi.questions.full', scopeType: 'profile', scopeParam: 'profileId' }] });
+  const result = await createPendingPurchase(db, {
+    uid: UID, productId: SUB_PRODUCT, gateway: 'bank_qr', currency: 'usd', now: NOW,
+  });
+  assert.ok(typeof result.purchaseId === 'string');
 });
 
 test('createPendingPurchase: PRODUCT_NOT_PURCHASABLE when currency key missing', async () => {
@@ -306,4 +374,286 @@ test('completePurchase: PURCHASE_NOT_PENDING when purchase is refunded', async (
     () => completePurchase(db, { purchaseId: 'pur_refunded', providerEventId: 'evt_r', gatewayEventId: 'evt_r', now: NOW }),
     { code: 'PURCHASE_NOT_PENDING' },
   );
+});
+
+// ── Subscription products ─────────────────────────────────────────────────────
+
+test('createPendingPurchase: subscription product with empty grants does NOT throw PRODUCT_HAS_NO_GRANTS', async () => {
+  const db = makeMemoryDb();
+  seedSubProduct(db);
+  const result = await createPendingPurchase(db, {
+    uid: UID, productId: SUB_PRODUCT, gateway: 'bank_qr', currency: 'usd', now: NOW,
+  });
+  assert.ok(typeof result.purchaseId === 'string');
+});
+
+test('createPendingPurchase: subscription product works without profileId', async () => {
+  const db = makeMemoryDb();
+  seedSubProduct(db);
+  const result = await createPendingPurchase(db, {
+    uid: UID, productId: SUB_PRODUCT, gateway: 'bank_qr', currency: 'usd', now: NOW,
+  });
+  const purchase = db._get(`purchases/${result.purchaseId}`);
+  assert.equal(purchase.profileId, null);
+  assert.equal(purchase.billingModel, 'subscription');
+  assert.equal(purchase.subscriptionKey, SUB_KEY);
+  assert.equal(purchase.periodDays, 30);
+  assert.equal(purchase.quotaLimit, 4);
+});
+
+test('createPendingPurchase: subscription product, no prior subscription → full price (period 1, no discount)', async () => {
+  const db = makeMemoryDb();
+  seedSubProduct(db);
+  const result = await createPendingPurchase(db, {
+    uid: UID, productId: SUB_PRODUCT, gateway: 'bank_qr', currency: 'usd', now: NOW,
+  });
+  assert.equal(result.priceSnapshot.amountMinor, 500);
+});
+
+test('createPendingPurchase: subscription product, existing periodNumber 1 → discounted price for period 2', async () => {
+  const db = makeMemoryDb();
+  seedSubProduct(db);
+  db._store.set(`users/${UID}/subscriptions/${SUB_KEY}`, {
+    status: 'active', periodNumber: 1, usageThisPeriod: 2, quotaLimit: 4,
+    currentPeriodEnd: new Date(NOW.getTime() + 1000),
+  });
+  const result = await createPendingPurchase(db, {
+    uid: UID, productId: SUB_PRODUCT, gateway: 'bank_qr', currency: 'usd', now: NOW,
+  });
+  assert.equal(result.priceSnapshot.amountMinor, 400); // 500 * 0.8
+});
+
+test('completePurchase: subscription product activates a new subscription doc, writes NO entitlement docs', async () => {
+  const db = makeMemoryDb();
+  seedPendingSubPurchase(db, 'pur_sub_1');
+
+  const result = await completePurchase(db, {
+    purchaseId: 'pur_sub_1',
+    providerEventId: 'sepay_evt_1',
+    gatewayEventId: 'sepay_evt_1',
+    now: NOW,
+  });
+
+  assert.deepEqual(result, { idempotent: false, purchaseId: 'pur_sub_1' });
+
+  const purchase = db._get('purchases/pur_sub_1');
+  assert.equal(purchase.status, 'paid');
+
+  const sub = db._get(`users/${UID}/subscriptions/${SUB_KEY}`);
+  assert.ok(sub, 'subscription doc must be created');
+  assert.equal(sub.status, 'active');
+  assert.equal(sub.periodNumber, 1);
+  assert.equal(sub.usageThisPeriod, 0);
+  assert.equal(sub.quotaLimit, 4);
+
+  let entitlementCount = 0;
+  for (const k of db._store.keys()) {
+    if (k.startsWith(`users/${UID}/entitlements/`)) entitlementCount++;
+  }
+  assert.equal(entitlementCount, 0, 'subscription purchases must not write boolean entitlements');
+});
+
+test('completePurchase: subscription renewal increments periodNumber and resets usage', async () => {
+  const db = makeMemoryDb();
+  db._store.set(`users/${UID}/subscriptions/${SUB_KEY}`, {
+    status: 'active', periodNumber: 1, usageThisPeriod: 4, quotaLimit: 4,
+    currentPeriodStart: NOW, currentPeriodEnd: new Date(NOW.getTime() + 1000),
+  });
+  seedPendingSubPurchase(db, 'pur_sub_2', { priceSnapshot: { amountMinor: 400, currency: 'usd' } });
+
+  await completePurchase(db, {
+    purchaseId: 'pur_sub_2',
+    providerEventId: 'sepay_evt_2',
+    gatewayEventId: 'sepay_evt_2',
+    now: NOW,
+  });
+
+  const sub = db._get(`users/${UID}/subscriptions/${SUB_KEY}`);
+  assert.equal(sub.periodNumber, 2);
+  assert.equal(sub.usageThisPeriod, 0, 'usage resets on renewal even though prior period was exhausted');
+});
+
+// ── bundle products (product.quotas — one subscription, several quota keys) ────
+
+const BUNDLE_PRODUCT = 'tuviai.bundle.monthly';
+
+function seedBundleProduct(db, overrides = {}) {
+  db._store.set(`products/${BUNDLE_PRODUCT}`, {
+    productId:    BUNDLE_PRODUCT,
+    status:       'active',
+    billingModel: 'subscription',
+    periodDays:   30,
+    // 'tuvi_answers' is deliberately NOT the pre-existing 'tuvi' key
+    // (tuviProfiles.js uses 'tuvi' for a different quota: new PROFILE
+    // creation, 4/month, under the old tuvi.monthly product).
+    quotas:       { tuvi_answers: 10, phongthuy: 4 },
+    grants:       [],
+    pricing: {
+      usd: { enabled: true, amountMinor: 999 },
+      vnd: { enabled: true, amountMinor: 249000 },
+    },
+    ...overrides,
+  });
+}
+
+test('createPendingPurchase: bundle product snapshots quotas, uses flat price (no renewal-discount lookup)', async () => {
+  const db = makeMemoryDb();
+  seedBundleProduct(db);
+  // Even with prior period history that WOULD trigger a legacy renewalDiscount
+  // on a single-key product, the bundle must ignore it and charge full price —
+  // its renewal incentive is a Stripe Promotion Code, not this mechanism.
+  db._store.set(`users/${UID}/subscriptions/tuvi_answers`, {
+    status: 'active', periodNumber: 1, usageThisPeriod: 2, quotaLimit: 10,
+    currentPeriodEnd: new Date(NOW.getTime() + 1000),
+  });
+
+  const result = await createPendingPurchase(db, {
+    uid: UID, productId: BUNDLE_PRODUCT, gateway: 'stripe', currency: 'usd', now: NOW,
+  });
+  assert.equal(result.priceSnapshot.amountMinor, 999);
+
+  const purchase = db._get(`purchases/${result.purchaseId}`);
+  assert.deepEqual(purchase.quotas, { tuvi_answers: 10, phongthuy: 4 });
+  assert.equal(purchase.subscriptionKey, null);
+  assert.equal(purchase.quotaLimit, null);
+});
+
+test('completePurchase: bundle purchase renews BOTH tuvi_answers and phongthuy docs, writes no entitlements', async () => {
+  const db = makeMemoryDb();
+  seedBundleProduct(db);
+  db._store.set('purchases/pur_bundle_1', {
+    purchaseId: 'pur_bundle_1', uid: UID, profileId: null, productId: BUNDLE_PRODUCT,
+    gateway: 'stripe', status: 'pending', promoCodeHash: null, grantsSnapshot: [],
+    priceSnapshot: { amountMinor: 999, currency: 'usd' },
+    billingModel: 'subscription', subscriptionKey: null, quotaLimit: null,
+    quotas: { tuvi_answers: 10, phongthuy: 4 }, periodDays: 30,
+    createdAt: NOW, paidAt: null,
+  });
+
+  const result = await completePurchase(db, {
+    purchaseId: 'pur_bundle_1', providerEventId: 'stripe_evt_1', gatewayEventId: 'stripe_evt_1', now: NOW,
+  });
+  assert.deepEqual(result, { idempotent: false, purchaseId: 'pur_bundle_1' });
+
+  const tuviSub = db._get(`users/${UID}/subscriptions/tuvi_answers`);
+  assert.equal(tuviSub.quotaLimit, 10);
+  assert.equal(tuviSub.periodNumber, 1);
+
+  const phongthuySub = db._get(`users/${UID}/subscriptions/phongthuy`);
+  assert.equal(phongthuySub.quotaLimit, 4);
+  assert.equal(phongthuySub.periodNumber, 1);
+
+  let entitlementCount = 0;
+  for (const k of db._store.keys()) {
+    if (k.startsWith(`users/${UID}/entitlements/`)) entitlementCount++;
+  }
+  assert.equal(entitlementCount, 0);
+});
+
+test('completeStripeRenewal: bundle auto-renewal (period 2+) fans out to both keys', async () => {
+  const db = makeMemoryDb();
+  db._store.set(`users/${UID}/subscriptions/tuvi_answers`, {
+    status: 'active', periodNumber: 1, usageThisPeriod: 10, quotaLimit: 10,
+    currentPeriodEnd: new Date(NOW.getTime() + 1000),
+  });
+  db._store.set(`users/${UID}/subscriptions/phongthuy`, {
+    status: 'active', periodNumber: 1, usageThisPeriod: 3, quotaLimit: 4,
+    currentPeriodEnd: new Date(NOW.getTime() + 1000),
+  });
+
+  const result = await completeStripeRenewal(db, {
+    invoiceId: 'in_bundle_1',
+    uid: UID,
+    quotas: { tuvi_answers: 10, phongthuy: 4 },
+    productId: BUNDLE_PRODUCT,
+    periodDays: 30,
+    amountMinor: 999,
+    currency: 'usd',
+    now: NOW,
+  });
+  assert.equal(result.idempotent, false);
+
+  const tuviSub = db._get(`users/${UID}/subscriptions/tuvi_answers`);
+  assert.equal(tuviSub.periodNumber, 2);
+  assert.equal(tuviSub.usageThisPeriod, 0);
+
+  const phongthuySub = db._get(`users/${UID}/subscriptions/phongthuy`);
+  assert.equal(phongthuySub.periodNumber, 2);
+  assert.equal(phongthuySub.usageThisPeriod, 0);
+
+  const purchase = db._get(`purchases/${result.purchaseId}`);
+  assert.deepEqual(purchase.quotas, { tuvi_answers: 10, phongthuy: 4 });
+  assert.equal(purchase.subscriptionKey, null);
+});
+
+// ── completeStripeRenewal ──────────────────────────────────────────────────────
+
+test('completeStripeRenewal: first renewal creates subscription doc, writes purchase, no entitlements', async () => {
+  const db = makeMemoryDb();
+
+  const result = await completeStripeRenewal(db, {
+    invoiceId: 'in_test_1',
+    uid: UID,
+    subscriptionKey: SUB_KEY,
+    productId: SUB_PRODUCT,
+    periodDays: 30,
+    quotaLimit: 4,
+    amountMinor: 500,
+    currency: 'usd',
+    now: NOW,
+  });
+
+  assert.equal(result.idempotent, false);
+  assert.ok(typeof result.purchaseId === 'string');
+
+  const sub = db._get(`users/${UID}/subscriptions/${SUB_KEY}`);
+  assert.equal(sub.status, 'active');
+  assert.equal(sub.periodNumber, 1);
+  assert.equal(sub.usageThisPeriod, 0);
+
+  const purchase = db._get(`purchases/${result.purchaseId}`);
+  assert.equal(purchase.gateway, 'stripe');
+  assert.equal(purchase.status, 'paid');
+  assert.equal(purchase.billingModel, 'subscription');
+  assert.equal(purchase.priceSnapshot.amountMinor, 500);
+  assert.equal(purchase.gatewayEventId, 'in_test_1');
+
+  let entitlementCount = 0;
+  for (const k of db._store.keys()) if (k.startsWith(`users/${UID}/entitlements/`)) entitlementCount++;
+  assert.equal(entitlementCount, 0, 'Stripe subscription renewal must not write boolean entitlements');
+});
+
+test('completeStripeRenewal: second call with a different invoiceId renews again (periodNumber increments)', async () => {
+  const db = makeMemoryDb();
+
+  await completeStripeRenewal(db, {
+    invoiceId: 'in_period_1', uid: UID, subscriptionKey: SUB_KEY, productId: SUB_PRODUCT,
+    periodDays: 30, quotaLimit: 4, amountMinor: 500, currency: 'usd', now: NOW,
+  });
+  await completeStripeRenewal(db, {
+    invoiceId: 'in_period_2', uid: UID, subscriptionKey: SUB_KEY, productId: SUB_PRODUCT,
+    periodDays: 30, quotaLimit: 4, amountMinor: 500, currency: 'usd', now: NOW,
+  });
+
+  const sub = db._get(`users/${UID}/subscriptions/${SUB_KEY}`);
+  assert.equal(sub.periodNumber, 2);
+});
+
+test('completeStripeRenewal: same invoiceId twice is idempotent, does not double-renew', async () => {
+  const db = makeMemoryDb();
+
+  const r1 = await completeStripeRenewal(db, {
+    invoiceId: 'in_dup', uid: UID, subscriptionKey: SUB_KEY, productId: SUB_PRODUCT,
+    periodDays: 30, quotaLimit: 4, amountMinor: 500, currency: 'usd', now: NOW,
+  });
+  const r2 = await completeStripeRenewal(db, {
+    invoiceId: 'in_dup', uid: UID, subscriptionKey: SUB_KEY, productId: SUB_PRODUCT,
+    periodDays: 30, quotaLimit: 4, amountMinor: 500, currency: 'usd', now: NOW,
+  });
+
+  assert.equal(r2.idempotent, true);
+  assert.equal(r2.purchaseId, r1.purchaseId);
+
+  const sub = db._get(`users/${UID}/subscriptions/${SUB_KEY}`);
+  assert.equal(sub.periodNumber, 1, 'must not renew twice for the same invoice');
 });

@@ -509,6 +509,14 @@ test('authSession: Set-Cookie has HttpOnly Secure SameSite=Strict Path=/', async
   assert.equal(cookieOpts.path,     '/');
 });
 
+test('authSession: local HTTP may explicitly issue a non-Secure development cookie', async () => {
+  const { res } = await run({ idToken: 'valid-token' }, { cookieSecure: false });
+  const { cookieOpts } = res._cookies[0];
+  assert.equal(cookieOpts.httpOnly, true);
+  assert.equal(cookieOpts.secure, false);
+  assert.equal(cookieOpts.sameSite, 'strict');
+});
+
 test('authSession: cookie maxAge equals sessionLifetimeMs resolved from opts', async () => {
   const SEVEN_DAYS = 7 * 24 * 60 * 60 * 1000;
   let capturedCreateOpts;

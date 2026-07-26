@@ -3,6 +3,8 @@
 const { randomUUID } = require('node:crypto');
 const crypto         = require('node:crypto');
 const { writeGrants } = require('./grantService');
+const { renewPeriod, renewBundlePeriod } = require('./subscriptionService');
+const { sendReceiptIfEligible } = require('./receiptEmailService');
 
 // ── Normalization + hashing ───────────────────────────────────────────────────
 
@@ -72,11 +74,19 @@ function validatePromoEligibility(promo, nowMs) {
  * @param {object} opts
  * @param {string} opts.rawCode    - Code as typed by user
  * @param {string} opts.uid        - Firebase user ID
- * @param {string} opts.profileId  - Profile the entitlement is scoped to
+ * @param {string} [opts.profileId] - Profile the entitlement is scoped to.
+ *   Required only if the product's grants include a 'profile'-scoped grant
+ *   (throws PROFILE_ID_REQUIRED otherwise). Ignored/optional for products
+ *   whose grants are entirely 'account'-scoped, e.g. phongthuy.*.full.
  * @param {Date}   [opts.now]      - Injected clock for testing
+ * @param {string} [opts.payerEmail] - Verified email of the redeeming account
+ *   (req.auth.email), if any — stored on the purchase doc and used to send a
+ *   best-effort receipt, same as every other gateway (Bank QR, Stripe).
+ *   Anonymous sessions have none; redemption still succeeds either way.
+ * @param {Function} [opts.sendEmail] - Injected for testability
  * @returns {Promise<{ idempotent: boolean, purchaseId: string }>}
  */
-async function redeemPromo(db, { rawCode, uid, profileId, now = new Date() }) {
+async function redeemPromo(db, { rawCode, uid, profileId, now = new Date(), payerEmail = null, sendEmail }) {
   const nowMs      = now instanceof Date ? now.getTime() : Number(now);
   const normalized = normalizeCode(rawCode);
   const codeHash   = hashCode(normalized);
@@ -91,19 +101,45 @@ async function redeemPromo(db, { rawCode, uid, profileId, now = new Date() }) {
   const productSnap = await db.collection('products').doc(promo.productId).get();
   if (!productSnap.exists) throw promoError('PRODUCT_NOT_FOUND');
 
-  const { grants: grantsSnapshot } = productSnap.data();
-  if (!grantsSnapshot || grantsSnapshot.length === 0) {
+  const product      = productSnap.data();
+  const billingModel = product.billingModel || 'one_time';
+  const { grants: grantsSnapshot } = product;
+  // Bundle products (e.g. tuviai.bundle.monthly) renew SEVERAL independent
+  // quota keys from one redemption — mirrors purchaseService.createPendingPurchase's
+  // same isBundle branch.
+  const isBundle = billingModel === 'subscription' && product.quotas && typeof product.quotas === 'object';
+
+  // Subscription products (e.g. tuvi.monthly, phongthuy.monthly) intentionally
+  // have no permanent grants to write — redeeming activates a subscription
+  // period via subscriptionService.renewPeriod instead (see write phase
+  // below), mirroring purchaseService.createPendingPurchase's same exemption.
+  if (billingModel !== 'subscription' && (!grantsSnapshot || grantsSnapshot.length === 0)) {
     throw promoError('PRODUCT_HAS_NO_GRANTS');
   }
+
+  // A product needs profileId only if it's a one-time product with at least
+  // one profile-scoped grant. Subscription redemption is always account-level
+  // (activating the subscription itself, not creating/unlocking a specific
+  // profile) regardless of what its grants array looks like.
+  const requiresProfileId = billingModel !== 'subscription'
+    && grantsSnapshot.some(g => g.scopeType === 'profile');
+  if (requiresProfileId && (!profileId || typeof profileId !== 'string' || !profileId.trim())) {
+    throw promoError('PROFILE_ID_REQUIRED');
+  }
+  // Stored/scoping value: real profileId when required, otherwise a fixed
+  // 'account' sentinel so idempotency is per-uid regardless of whatever
+  // (irrelevant) profileId a caller may still have sent.
+  const storedProfileId = requiresProfileId ? profileId : null;
+  const scopeKey         = requiresProfileId ? profileId : 'account';
 
   // ── Phase 2: atomic transaction ───────────────────────────────────────────
   const promoRef      = db.collection('promo_codes').doc(codeHash);
   const redemptionRef = db.collection('promo_codes').doc(codeHash)
-    .collection('redemptions').doc(`${uid}--${profileId}`);
+    .collection('redemptions').doc(`${uid}--${scopeKey}`);
   const counterRef    = db.collection('promo_codes').doc(codeHash)
     .collection('user_counters').doc(uid);
 
-  return db.runTransaction(async (tx) => {
+  const result = await db.runTransaction(async (tx) => {
     // All reads first
     const [freshPromoSnap, redemptionSnap, counterSnap] = await Promise.all([
       tx.get(promoRef),
@@ -130,6 +166,16 @@ async function redeemPromo(db, { rawCode, uid, profileId, now = new Date() }) {
     const purchaseId  = randomUUID();
     const purchaseRef = db.collection('purchases').doc(purchaseId);
 
+    // Subscription vs one-time branch must run BEFORE any writes below —
+    // renewPeriod()/renewBundlePeriod() do their own tx.get() internally, and
+    // Firestore transactions require all reads to precede all writes (same
+    // rule already handled in purchaseService.completePurchase).
+    if (isBundle) {
+      await renewBundlePeriod(tx, db, uid, product, now);
+    } else if (billingModel === 'subscription') {
+      await renewPeriod(tx, db, uid, product.subscriptionKey, product, now);
+    }
+
     tx.set(purchaseRef, {
       purchaseId,
       gatewayEventId:        null,
@@ -137,22 +183,33 @@ async function redeemPromo(db, { rawCode, uid, profileId, now = new Date() }) {
       providerPaymentId:     null,
       providerTransactionId: null,
       uid,
-      profileId,
+      profileId: storedProfileId,
       productId:     freshPromo.productId,
+      // Snapshotted at redeem time (same philosophy as every paid gateway) so
+      // a receipt email can be built/sent from the purchase doc alone.
+      productName:   product.name || freshPromo.productId,
+      payerEmail,
       gateway:       'promotion',
       status:        'paid',
       promoCodeHash: codeHash,          // hash only — raw code never stored
       grantsSnapshot,
       priceSnapshot: { amountMinor: 0, currency: 'USD' },
+      billingModel,
+      subscriptionKey: isBundle ? null : (product.subscriptionKey || null),
+      periodDays:      product.periodDays || null,
+      quotaLimit:      isBundle ? null : (product.quota?.limit ?? null),
+      quotas:          isBundle ? { ...product.quotas } : null,
       createdAt:     now,
       paidAt:        now,
     });
 
-    writeGrants(tx, db, uid, purchaseId, 'promotion', grantsSnapshot, { profileId, uid }, now);
+    if (billingModel !== 'subscription') {
+      writeGrants(tx, db, uid, purchaseId, 'promotion', grantsSnapshot, { profileId: storedProfileId, uid }, now);
+    }
 
     tx.set(redemptionRef, {
       uid,
-      profileId,
+      profileId: storedProfileId,
       purchaseId,
       redeemedAt: now,
     });
@@ -172,6 +229,16 @@ async function redeemPromo(db, { rawCode, uid, profileId, now = new Date() }) {
 
     return { idempotent: false, purchaseId };
   });
+
+  // Outside the transaction — sending email is an external I/O side effect,
+  // must not run inside a block Firestore may retry. Only on an actual new
+  // redemption, never on an idempotent replay (which would re-send the same
+  // receipt every time the client retries the request).
+  if (!result.idempotent) {
+    await sendReceiptIfEligible(db, result.purchaseId, { sendEmail });
+  }
+
+  return result;
 }
 
 module.exports = { normalizeCode, hashCode, redeemPromo };

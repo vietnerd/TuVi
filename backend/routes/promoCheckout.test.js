@@ -78,6 +78,7 @@ function makeMemoryDb() {
 const UID      = 'test_uid';
 const PID      = 'profile_1';
 const HASH_KEY = hashCode(normalizeCode('TUVI2026'));
+const HASH_KEY_ACCOUNT = hashCode(normalizeCode('DATVIP2026'));
 
 const stubSessionAuth = (req, _res, next) => {
   req.auth = { uid: UID, app_user_id: 'app-' + UID, session_id: 'sess-test' };
@@ -87,7 +88,10 @@ const stubSessionAuth = (req, _res, next) => {
 function startServer(db) {
   const app = express();
   app.use(bodyParser.json());
-  app.use('/api', makeRouter({ db, opts: { sessionAuth: stubSessionAuth } }));
+  app.use('/api', makeRouter({ db, opts: {
+    sessionAuth: stubSessionAuth,
+    requireVerifiedIdentity: (_req, _res, next) => next(),
+  } }));
   const server = http.createServer(app);
   server.listen(0);
   return server;
@@ -152,6 +156,25 @@ function seedAll(db) {
     version:   1,
     status:    'active',
     grants:    [{ capability: 'tuvi.questions.full', scopeType: 'profile', scopeParam: 'profileId' }],
+  });
+}
+
+function seedAccountProduct(db) {
+  db._store.set(`promo_codes/${HASH_KEY_ACCOUNT}`, {
+    codeHash:     HASH_KEY_ACCOUNT,
+    status:       'active',
+    productId:    'phongthuy.dat.full',
+    maxUses:      100,
+    usedCount:    0,
+    perUserLimit: 1,
+    validFrom:    null,
+    expiresAt:    null,
+  });
+  db._store.set('products/phongthuy.dat.full', {
+    productId: 'phongthuy.dat.full',
+    version:   1,
+    status:    'active',
+    grants:    [{ capability: 'phongthuy.dat.full', scopeType: 'account', scopeParam: 'uid' }],
   });
 }
 
@@ -322,6 +345,149 @@ test('POST /checkout/promo: 410 when code is expired', async () => {
     const res = await post(server, '/api/checkout/promo', { code: 'TUVI2026', profileId: PID });
     assert.equal(res.status,     410);
     assert.equal(res.body.error, 'PROMO_EXPIRED');
+  } finally { server.close(); }
+});
+
+test('POST /checkout/promo: account-scoped product redeems fine with no profileId in body', async () => {
+  const db     = makeMemoryDb();
+  seedAccountProduct(db); // note: no users/{UID}/profiles/* doc seeded at all — none needed
+  const server = startServer(db);
+  try {
+    const res = await post(server, '/api/checkout/promo', { code: 'DATVIP2026' });
+    assert.equal(res.status,              200);
+    assert.equal(res.body.status,         'redeemed');
+    assert.equal(res.body.alreadyRedeemed, false);
+  } finally { server.close(); }
+});
+
+test('POST /checkout/promo: account-scoped product still 404s if caller sends a profileId they do not own', async () => {
+  // Ownership is checked whenever profileId is present in the body, regardless
+  // of whether the product actually needs one — the contract is: omit
+  // profileId entirely for account-scoped products, don't send a stray one.
+  const db     = makeMemoryDb();
+  seedAccountProduct(db);
+  const server = startServer(db);
+  try {
+    const res = await post(server, '/api/checkout/promo', { code: 'DATVIP2026', profileId: 'not_a_real_profile' });
+    assert.equal(res.status,     404);
+    assert.equal(res.body.error, 'NOT_FOUND');
+  } finally { server.close(); }
+});
+
+// ── Receipt email on redemption ────────────────────────────────────────────────
+
+function startServerWithEmail(db, { getVerifiedEmailIfAny, sendEmail } = {}) {
+  const app = express();
+  app.use(bodyParser.json());
+  app.use('/api', makeRouter({ db, opts: {
+    sessionAuth: stubSessionAuth,
+    requireVerifiedIdentity: (_req, _res, next) => next(),
+    getVerifiedEmailIfAny,
+    sendEmail,
+  } }));
+  const server = http.createServer(app);
+  server.listen(0);
+  return server;
+}
+
+test('POST /checkout/promo: verified account gets payerEmail on the purchase doc and a receipt sent', async () => {
+  const db = makeMemoryDb();
+  seedAll(db);
+  const sent = [];
+  const server = startServerWithEmail(db, {
+    getVerifiedEmailIfAny: async () => 'owner@example.com',
+    sendEmail: async (msg) => { sent.push(msg); },
+  });
+  try {
+    const res = await post(server, '/api/checkout/promo', { code: 'TUVI2026', profileId: PID });
+    assert.equal(res.status, 200);
+
+    const purchase = db._get(`purchases/${res.body.purchaseId}`);
+    assert.equal(purchase.payerEmail, 'owner@example.com');
+    assert.equal(sent.length, 1, 'a receipt must be sent for a redemption with a known payer email');
+    assert.equal(sent[0].to, 'owner@example.com');
+  } finally { server.close(); }
+});
+
+test('POST /checkout/promo: anonymous account is blocked before redemption so a $0 purchase stays recoverable', async () => {
+  const db = makeMemoryDb();
+  seedAll(db);
+  const sent = [];
+  const app = express();
+  app.use(bodyParser.json());
+  app.use('/api', makeRouter({ db, opts: {
+    sessionAuth: stubSessionAuth,
+    requireVerifiedIdentity: (_req, res) => res.status(403).json({ error:'EMAIL_VERIFICATION_REQUIRED' }),
+    getVerifiedEmailIfAny: async () => null,
+    sendEmail: async (msg) => { sent.push(msg); },
+  } }));
+  const server = http.createServer(app);
+  server.listen(0);
+  try {
+    const res = await post(server, '/api/checkout/promo', { code: 'TUVI2026', profileId: PID });
+    assert.equal(res.status, 403);
+    assert.equal(res.body.error, 'EMAIL_VERIFICATION_REQUIRED');
+    assert.equal([...db._store.keys()].some(k => k.startsWith('purchases/')), false);
+    assert.equal(sent.length, 0);
+  } finally { server.close(); }
+});
+
+test('POST /checkout/promo: an idempotent replay does not send a second receipt', async () => {
+  const db = makeMemoryDb();
+  seedAll(db);
+  db._store.set(`promo_codes/${HASH_KEY}`, { ...db._store.get(`promo_codes/${HASH_KEY}`), perUserLimit: 10 });
+  const sent = [];
+  const server = startServerWithEmail(db, {
+    getVerifiedEmailIfAny: async () => 'owner@example.com',
+    sendEmail: async (msg) => { sent.push(msg); },
+  });
+  try {
+    await post(server, '/api/checkout/promo', { code: 'TUVI2026', profileId: PID });
+    const r2 = await post(server, '/api/checkout/promo', { code: 'TUVI2026', profileId: PID });
+    assert.equal(r2.body.alreadyRedeemed, true);
+    assert.equal(sent.length, 1, 'a replayed/idempotent redemption must not re-send the receipt');
+  } finally { server.close(); }
+});
+
+test('POST /checkout/promo: real firebaseAuth.getUser wiring captures a verified email (not just the test override)', async () => {
+  const db = makeMemoryDb();
+  seedAll(db);
+  const sent = [];
+  const app = express();
+  app.use(bodyParser.json());
+  app.use('/api', makeRouter({
+    db,
+    firebaseAuth: { getUser: async () => ({ email: 'real-wiring@example.com', emailVerified: true }) },
+    opts: { sessionAuth: stubSessionAuth, sendEmail: async (msg) => { sent.push(msg); } },
+  }));
+  const server = http.createServer(app);
+  server.listen(0);
+  try {
+    const res = await post(server, '/api/checkout/promo', { code: 'TUVI2026', profileId: PID });
+    assert.equal(res.status, 200);
+    const purchase = db._get(`purchases/${res.body.purchaseId}`);
+    assert.equal(purchase.payerEmail, 'real-wiring@example.com');
+    assert.equal(sent.length, 1);
+  } finally { server.close(); }
+});
+
+test('POST /checkout/promo: real firebaseAuth.getUser wiring blocks an unverified email', async () => {
+  const db = makeMemoryDb();
+  seedAll(db);
+  const app = express();
+  app.use(bodyParser.json());
+  app.use('/api', makeRouter({
+    db,
+    firebaseAuth: { getUser: async () => ({ email: 'not-verified@example.com', emailVerified: false }) },
+    opts: { sessionAuth: stubSessionAuth },
+  }));
+  const server = http.createServer(app);
+  server.listen(0);
+  try {
+    const res = await post(server, '/api/checkout/promo', { code: 'TUVI2026', profileId: PID });
+    assert.equal(res.status, 403);
+    assert.equal(res.body.error, 'EMAIL_VERIFICATION_REQUIRED');
+    assert.equal([...db._store.keys()].some(k => k.startsWith('purchases/')), false);
   } finally { server.close(); }
 });
 

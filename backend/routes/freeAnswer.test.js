@@ -63,6 +63,11 @@ const stubSessionAuth = (req, _res, next) => {
   next();
 };
 
+// Most tests exercise the answer state machine, not the identity gate, so
+// they stub the gate open. Gate behavior itself is covered below with a real
+// middleware instance ("identity gate" tests).
+const stubVerifiedIdentity = (_req, _res, next) => next();
+
 function seedDeps(db) {
   db._store.set(PROFILE_KEY, { birthday: '1990-01-01', gender: 'male' });
   db._store.set(QUESTION_KEY, {
@@ -75,7 +80,7 @@ function seedDeps(db) {
 function makeTestApp(db, callAI) {
   const app = express();
   app.use(express.json());
-  const router = makeRouter({ db, callDeepSeekForQuestion: callAI, opts: { sessionAuth: stubSessionAuth } });
+  const router = makeRouter({ db, callDeepSeekForQuestion: callAI, opts: { sessionAuth: stubSessionAuth, requireVerifiedIdentity: stubVerifiedIdentity } });
   app.use('/api', router);
   return app;
 }
@@ -114,6 +119,30 @@ function startServer(app) {
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
+
+test('lang omitted → defaults to "vi" passed to callDeepSeekForQuestion', async () => {
+  const db = makeMemoryDb();
+  seedDeps(db);
+  let capturedLang;
+  const callAI = async (_q, _p, lang) => { capturedLang = lang; return 'text'; };
+  const { req, close } = await startServer(makeTestApp(db, callAI));
+
+  await req('POST', `/api/profiles/${PID}/free-answer`, { qId: QID });
+  assert.equal(capturedLang, 'vi');
+  await close();
+});
+
+test('lang:"en" is passed through to callDeepSeekForQuestion', async () => {
+  const db = makeMemoryDb();
+  seedDeps(db);
+  let capturedLang;
+  const callAI = async (_q, _p, lang) => { capturedLang = lang; return 'text'; };
+  const { req, close } = await startServer(makeTestApp(db, callAI));
+
+  await req('POST', `/api/profiles/${PID}/free-answer`, { qId: QID, lang: 'en' });
+  assert.equal(capturedLang, 'en');
+  await close();
+});
 
 test('first request: AI succeeds → 200 with done answer (not 202)', async () => {
   const db = makeMemoryDb();
@@ -310,6 +339,129 @@ test('wrong question → 409 WRONG_QUESTION with lockedQId', async () => {
   assert.equal(r.body.error, 'WRONG_QUESTION');
   assert.equal(r.body.lockedQId, 'q_career');
 
+  await close();
+});
+
+test('account already used its free answer on another profile → 409 FREE_ANSWER_ALREADY_USED, no AI call', async () => {
+  const db = makeMemoryDb();
+  seedDeps(db);
+  // Account-level claim recorded against a DIFFERENT profile
+  db._store.set(`users/${UID}`, { freeAnswer: { profileId: 'other-profile', qId: 'q_career', claimedAt: new Date() } });
+
+  let aiCalled = false;
+  const { req, close } = await startServer(makeTestApp(db, async () => { aiCalled = true; return 'x'; }));
+  const r = await req('POST', `/api/profiles/${PID}/free-answer`, { qId: QID });
+
+  assert.equal(r.status, 409);
+  assert.equal(r.body.error, 'FREE_ANSWER_ALREADY_USED');
+  assert.equal(aiCalled, false);
+  assert.equal(db._get(ANSWER_KEY), undefined);
+
+  await close();
+});
+
+test('same profile but different qId after freeSlot wipe → 409 FREE_ANSWER_ALREADY_USED (reset attack)', async () => {
+  const db = makeMemoryDb();
+  seedDeps(db);
+  // Attacker already claimed q_career on THIS profile, then wiped the
+  // profile's freeSlot (e.g. direct Firestore write before rules lockdown).
+  // The account-level marker must still refuse a different question.
+  db._store.set(`users/${UID}`, { freeAnswer: { profileId: PID, qId: 'q_career', claimedAt: new Date() } });
+  db._store.set(PROFILE_KEY, { birthday: '1990-01-01', gender: 'male' }); // freeSlot gone
+
+  let aiCalled = false;
+  const { req, close } = await startServer(makeTestApp(db, async () => { aiCalled = true; return 'x'; }));
+  const r = await req('POST', `/api/profiles/${PID}/free-answer`, { qId: QID });
+
+  assert.equal(r.status, 409);
+  assert.equal(r.body.error, 'FREE_ANSWER_ALREADY_USED');
+  assert.equal(aiCalled, false);
+
+  await close();
+});
+
+test('successful claim records the account-level freeAnswer marker on the user doc', async () => {
+  const db = makeMemoryDb();
+  seedDeps(db);
+
+  const { req, close } = await startServer(makeTestApp(db, async () => 'Luận giải.'));
+  const r = await req('POST', `/api/profiles/${PID}/free-answer`, { qId: QID });
+
+  assert.equal(r.status, 200);
+  const userDoc = db._get(`users/${UID}`);
+  assert.equal(userDoc.freeAnswer.profileId, PID);
+  assert.equal(userDoc.freeAnswer.qId, QID);
+
+  await close();
+});
+
+test('anonymous account receives the free answer without a Google/email gate', async () => {
+  const db = makeMemoryDb();
+  seedDeps(db);
+  let aiCalled = false;
+  const app = express();
+  app.use(express.json());
+  app.use('/api', makeRouter({
+    db,
+    firebaseAuth: { getUser: async () => { throw new Error('must not be called'); } },
+    callDeepSeekForQuestion: async () => { aiCalled = true; return 'x'; },
+    opts: { sessionAuth: stubSessionAuth },
+  }));
+
+  const { req, close } = await startServer(app);
+  const r = await req('POST', `/api/profiles/${PID}/free-answer`, { qId: QID });
+
+  assert.equal(r.status, 200);
+  assert.equal(r.body.status, 'done');
+  assert.equal(aiCalled, true);
+  assert.equal(db._get(ANSWER_KEY).text, 'x');
+
+  await close();
+});
+
+test('free-answer route does not require firebaseAuth', async () => {
+  const db = makeMemoryDb();
+  seedDeps(db);
+  const app = express();
+  app.use(express.json());
+  app.use('/api', makeRouter({
+    db,
+    callDeepSeekForQuestion: async () => 'Luận giải đầy đủ.',
+    opts: { sessionAuth: stubSessionAuth },
+  }));
+
+  const { req, close } = await startServer(app);
+  const r = await req('POST', `/api/profiles/${PID}/free-answer`, { qId: QID });
+
+  assert.equal(r.status, 200);
+  assert.equal(r.body.status, 'done');
+
+  await close();
+});
+
+test('two-call flow generates one complete 8-section bundle and returns the selected free section', async () => {
+  const db = makeMemoryDb();
+  seedDeps(db);
+  const ids = ['q_overview','q_career','q_wealth','q_romance','q_fortune','q_growth','q_relations','q_action'];
+  let bundleCalls = 0;
+  const app = express();
+  app.use(express.json());
+  app.use('/api', makeRouter({
+    db,
+    callDeepSeekForQuestion:async () => { throw new Error('single-question AI must not run'); },
+    callDeepSeekForReadingBundle:async () => {
+      bundleCalls += 1;
+      return Object.fromEntries(ids.map(id => [id, `Full bundle text for ${id}`]));
+    },
+    opts:{ sessionAuth:stubSessionAuth, requireVerifiedIdentity:stubVerifiedIdentity },
+  }));
+  const { req, close } = await startServer(app);
+  const r = await req('POST', `/api/profiles/${PID}/free-answer`, { qId:QID });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.answer.text, 'Full bundle text for q_overview');
+  assert.equal(bundleCalls, 1);
+  assert.equal(db._get(PROFILE_KEY).readingBundle.status, 'done');
+  assert.equal(Object.keys(db._get(PROFILE_KEY).readingBundle.answers).length, 8);
   await close();
 });
 

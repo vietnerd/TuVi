@@ -1,10 +1,26 @@
 [
   {
+    "productId": "tuviai.bundle.monthly",
+    "type": "subscription",
+    "billingModel": "subscription",
+    "name": "AI Tử Vi - Phong Thủy Nhà - Phong Thủy Đất Đai",
+    "description": "10 hồ sơ Tử Vi đầy đủ (8 phần/hồ sơ) + 4 lượt Phong Thủy (Nhà/Đất, chung 1 pool) mỗi tháng. Kinh Dịch vẫn miễn phí 1 lần/ngày cho mọi người, không tính vào gói này.",
+    "status": "active",
+    "version": 2,
+    "periodDays": 30,
+    "quotas": { "tuvi": 10, "phongthuy": 4 },
+    "pricing": {
+      "usd": { "amountMinor": 999, "currency": "USD", "enabled": true },
+      "vnd": { "amountMinor": 249000, "currency": "VND", "enabled": true }
+    },
+    "grants": []
+  },
+  {
     "productId": "tuvi.questions.full",
     "type": "single",
     "name": "Gói Luận Giải Tử Vi Toàn Diện",
-    "description": "Mở toàn bộ 8 câu hỏi luận giải cho một hồ sơ lá số.",
-    "status": "draft",
+    "description": "SUPERSEDED by tuviai.bundle.monthly — kept disabled (not deleted) so promo codes (NOPAY9) and historical purchases referencing this productId keep working.",
+    "status": "disabled",
     "version": 1,
     "pricing": {
       "usd": { "amountMinor": 0, "currency": "USD", "enabled": false },
@@ -17,5 +33,85 @@
         "scopeParam": "profileId"
       }
     ]
+  },
+  {
+    "productId": "phongthuy.nha.full",
+    "type": "single",
+    "name": "Phong Thủy Nhà — Phân Tích Chuyên Sâu",
+    "description": "SUPERSEDED by phongthuy.monthly (quota-based) — kept disabled, not deleted, so history/tests referencing it don't break.",
+    "status": "disabled",
+    "version": 1,
+    "pricing": {
+      "usd": { "amountMinor": 0, "currency": "USD", "enabled": false },
+      "vnd": { "amountMinor": 0, "currency": "VND", "enabled": false }
+    },
+    "grants": [
+      {
+        "capability": "phongthuy.nha.full",
+        "scopeType": "account",
+        "scopeParam": "uid"
+      }
+    ]
+  },
+  {
+    "productId": "phongthuy.dat.full",
+    "type": "single",
+    "name": "Phong Thủy Đất — Phân Tích Chuyên Sâu",
+    "description": "SUPERSEDED by phongthuy.monthly (quota-based) — kept disabled, not deleted, so history/tests referencing it don't break.",
+    "status": "disabled",
+    "version": 1,
+    "pricing": {
+      "usd": { "amountMinor": 0, "currency": "USD", "enabled": false },
+      "vnd": { "amountMinor": 0, "currency": "VND", "enabled": false }
+    },
+    "grants": [
+      {
+        "capability": "phongthuy.dat.full",
+        "scopeType": "account",
+        "scopeParam": "uid"
+      }
+    ]
+  },
+  {
+    "productId": "tuvi.monthly",
+    "type": "subscription",
+    "billingModel": "subscription",
+    "subscriptionKey": "tuvi",
+    "name": "Tử Vi — Gói Tháng",
+    "description": "4 hồ sơ lá số mới/tháng, mỗi hồ sơ mở sẵn cả 8 câu hỏi luận giải.",
+    "status": "draft",
+    "version": 1,
+    "periodDays": 30,
+    "quota": { "metric": "profiles", "limit": 4 },
+    "renewalDiscount": { "onPeriodNumber": 2, "percentOff": 20 },
+    "pricing": {
+      "usd": { "amountMinor": 0, "currency": "USD", "enabled": false },
+      "vnd": { "amountMinor": 0, "currency": "VND", "enabled": false }
+    },
+    "grants": [
+      {
+        "capability": "tuvi.questions.full",
+        "scopeType": "profile",
+        "scopeParam": "profileId"
+      }
+    ]
+  },
+  {
+    "productId": "phongthuy.monthly",
+    "type": "subscription",
+    "billingModel": "subscription",
+    "subscriptionKey": "phongthuy",
+    "name": "Phong Thủy — Gói Tháng",
+    "description": "SUPERSEDED by tuviai.bundle.monthly — kept disabled (not deleted) so historical purchases/tests referencing this productId keep working.",
+    "status": "disabled",
+    "version": 1,
+    "periodDays": 30,
+    "quota": { "metric": "analyses", "limit": 4 },
+    "renewalDiscount": { "onPeriodNumber": 2, "percentOff": 20 },
+    "pricing": {
+      "usd": { "amountMinor": 0, "currency": "USD", "enabled": false },
+      "vnd": { "amountMinor": 0, "currency": "VND", "enabled": false }
+    },
+    "grants": []
   }
 ]

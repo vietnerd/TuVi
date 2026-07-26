@@ -19,11 +19,23 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Owner may READ their own data; all client WRITES are denied. Every
+    // legitimate write goes through the backend (Admin SDK bypasses rules),
+    // and user/profile docs carry server-managed anti-farming state
+    // (freeAnswer, freeSlot) that a technical user could otherwise reset
+    // with the Firebase REST/SDK using their own auth token.
     match /users/{userId} {
-      allow read, write: if (request.auth != null && request.auth.uid == userId) || isAdmin();
+      allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
+      allow write: if false;
 
-      match /profiles/{document} {
-        allow read, write: if (request.auth != null && request.auth.uid == userId) || isAdmin();
+      match /profiles/{profileId} {
+        allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
+        allow write: if false;
+
+        match /answers/{answerId} {
+          allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
+          allow write: if false;
+        }
       }
 
       match /readings/{document} {
@@ -35,6 +47,58 @@ service cloud.firestore {
         allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
         allow write: if false;
       }
+
+      match /entitlements/{document} {
+        allow read: if (request.auth != null && request.auth.uid == userId) || isAdmin();
+        allow write: if false;
+      }
+    }
+
+    // All collections below are written and read exclusively by the backend via
+    // the Admin SDK (which bypasses these rules). Client SDK access is intentionally
+    // denied entirely — none of this data is meant to reach a browser directly.
+    match /sessions/{document} {
+      allow read, write: if false;
+    }
+
+    match /auth_identities/{document} {
+      allow read, write: if false;
+    }
+
+    match /app_users/{document} {
+      allow read, write: if false;
+    }
+
+    match /products/{document} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /preset_questions/{document} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /promo_codes/{codeHash} {
+      allow read: if isAdmin();
+      allow write: if false;
+
+      match /{allSubcollections=**} {
+        allow read, write: if false;
+      }
+    }
+
+    match /purchases/{document} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /purchases_by_bank_ref/{document} {
+      allow read, write: if false;
+    }
+
+    match /processed_webhook_events/{document} {
+      allow read, write: if false;
     }
   }
 }

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import DOMPurify from "dompurify";
 
 interface Props {
   reading?: string;
@@ -9,8 +10,23 @@ interface Props {
   gender?: string;
 }
 
+// Shared allowlist for AI markdown output — the regex conversions below pass
+// any literal HTML in the AI's own text straight through (a `<script>` or
+// `<img onerror=...>` in the reading would otherwise run as-is once inserted
+// via dangerouslySetInnerHTML/innerHTML). Used for both the on-screen panel
+// and the PDF export so neither can drift out of sync on what's safe.
+const SAFE_MD_TAGS = ['p','br','h1','h2','h3','h4','strong','em','b','i','ul','ol','li','blockquote','hr','a','code','pre'];
+function sanitizeHtml(raw: string): string {
+  return DOMPurify.sanitize(raw, {
+    ALLOWED_TAGS: SAFE_MD_TAGS,
+    ALLOWED_ATTR: ['href', 'class'],
+    ALLOWED_URI_REGEXP: /^(?:https?:|mailto:)/i,
+    ALLOW_DATA_ATTR: false,
+  });
+}
+
 function parseMarkdown(md: string): string {
-  return md
+  const raw = md
     .replace(/^### (.+)$/gm, '<h3 class="frp-h3">$1</h3>')
     .replace(/^## (.+)$/gm,  '<h2 class="frp-h2">$1</h2>')
     .replace(/^# (.+)$/gm,   '<h1 class="frp-h1">$1</h1>')
@@ -19,14 +35,16 @@ function parseMarkdown(md: string): string {
     .replace(/^[-•] (.+)$/gm, '<li class="frp-li">$1</li>')
     .replace(/\n\n/g, '</p><p class="frp-p">')
     .replace(/^(?!<[hli])(.+)$/gm, '<p class="frp-p">$1</p>');
+  return sanitizeHtml(raw);
 }
 
 function buildPdfHtml(reading: string, name: string, date: string, gender: string): string {
   const today = new Date().toLocaleDateString("vi-VN");
   const genderLabel = gender === "female" ? "Nữ" : "Nam";
 
-  // Convert markdown to plain styled HTML for PDF
-  const body = reading
+  // Convert markdown to plain styled HTML for PDF, then sanitize before it's
+  // ever interpolated into the document string below.
+  const rawBody = reading
     .replace(/^## (.+)$/gm, '<h2 style="color:#8b2020;font-size:13px;font-family:Georgia,serif;margin:18px 0 6px;border-bottom:1px solid #e0c87a;padding-bottom:3px;font-weight:700">$1</h2>')
     .replace(/^### (.+)$/gm, '<h3 style="color:#5a3010;font-size:12px;font-family:Georgia,serif;margin:12px 0 4px;font-weight:700">$1</h3>')
     .replace(/^# (.+)$/gm, '<h1 style="color:#8b2020;font-size:15px;font-family:Georgia,serif;margin:14px 0 6px;font-weight:800">$1</h1>')
@@ -34,6 +52,7 @@ function buildPdfHtml(reading: string, name: string, date: string, gender: strin
     .replace(/^[-•] (.+)$/gm, '<li style="margin-bottom:3px;color:#2a1a0a">$1</li>')
     .replace(/\n\n/g, '</p><p style="margin:0 0 8px;color:#2a1a0a;line-height:1.8;font-size:12px">')
     .replace(/^(?!<[hli])(.+)$/gm, '<p style="margin:0 0 8px;color:#2a1a0a;line-height:1.8;font-size:12px">$1</p>');
+  const body = sanitizeHtml(rawBody);
 
   return `<!DOCTYPE html>
 <html><head><meta charset="UTF-8">
@@ -155,18 +174,31 @@ export default function FullReadingPanel({ reading: propReading, open: propOpen,
         });
       }
       const htmlStr = buildPdfHtml(reading, meta.name || "", meta.date || "", meta.gender || "male");
+      // html2canvas cannot correctly measure an element positioned off-screen
+      // via position:absolute/fixed (confirmed by direct testing — it comes
+      // back with a 0px height, producing a blank/white PDF). A zero-height
+      // overflow:hidden clipper around a normally-flowed element renders
+      // correctly while staying invisible — see the identical fix + comment
+      // in frontend/public/index.html's handlePDF().
+      const clipper = document.createElement("div");
+      clipper.style.cssText = "height:0;overflow:hidden;";
       const wrapper = document.createElement("div");
-      wrapper.style.cssText = "position:absolute;left:-9999px;top:0;width:794px;";
+      wrapper.style.cssText = "width:794px;";
       wrapper.innerHTML = htmlStr.replace(/<\/?html>|<\/?body>|<!DOCTYPE html>|<head>[\s\S]*?<\/head>/gi, "");
-      document.body.appendChild(wrapper);
+      clipper.appendChild(wrapper);
+      document.body.appendChild(clipper);
       await (window as any).html2pdf().set({
         margin: 0,
         filename: `TuViAI-LuanGiai-${meta.date || "tuvi"}.pdf`,
         image: { type: "jpeg", quality: 0.97 },
-        html2canvas: { scale: 2, backgroundColor: "#fff", useCORS: true, logging: false },
+        // windowWidth/Height pin html2canvas's internal "viewport" to the
+        // wrapper's own known size — see the identical fix + comment in
+        // frontend/public/index.html's handlePDF() (WebKit/Safari-specific
+        // width-measurement quirk, not verified against a real device here).
+        html2canvas: { scale: 2, backgroundColor: "#fff", useCORS: true, logging: false, windowWidth: 794, windowHeight: wrapper.scrollHeight },
         jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
         pagebreak: { mode: ["avoid-all", "css"] },
-      }).from(wrapper).save().finally(() => { wrapper.remove(); });
+      }).from(wrapper).save().finally(() => { clipper.remove(); });
     } catch (e) { console.error(e); }
     setPdfLoading(false);
   }

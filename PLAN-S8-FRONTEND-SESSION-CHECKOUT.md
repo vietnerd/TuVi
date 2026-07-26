@@ -1,4 +1,4 @@
-# PLAN-S8 - Frontend Session + Locked Questions + Checkout
+ # PLAN-S8 - Frontend Session + Locked Questions + Checkout
 
 Status: plan only. No code has been changed by this file.
 

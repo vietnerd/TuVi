@@ -69,11 +69,12 @@ function makeMemoryDb() {
         set:    (ref, data, opts) => { writes.push({ type: 'set', ref, data, opts }); },
         update: (ref, data)      => { writes.push({ type: 'update', ref, data }); },
       };
-      await fn(t);
+      const result = await fn(t);
       for (const w of writes) {
         if (w.type === 'set') await w.ref.set(w.data, w.opts);
         else                  await w.ref.update(w.data);
       }
+      return result;
     },
     _get:   (key) => store.get(key),
     _store: store,
@@ -273,6 +274,121 @@ test('revoked entitlement → 403 ENTITLEMENT_REQUIRED', async () => {
   await close();
 });
 
+// ── Subscription-quota fallback (no permanent grant, active tuvi bundle
+// subscription instead) ─────────────────────────────────────────────────────
+
+function seedTuviSubscription(db, overrides = {}) {
+  db._store.set(`users/${UID}/subscriptions/tuvi_answers`, {
+    status: 'active', periodNumber: 1, usageThisPeriod: 0, quotaLimit: 10,
+    currentPeriodStart: new Date(),
+    currentPeriodEnd: new Date(Date.now() + 10_000),
+    ...overrides,
+  });
+}
+
+test('no entitlement but active tuvi subscription with quota → 200, consumes 1 unit', async () => {
+  const db = makeMemoryDb();
+  seedBase(db);
+  seedTuviSubscription(db);
+
+  const callAI = async () => 'Câu trả lời từ gói bundle.';
+  const { req, close } = await startServer(makeTestApp(db, callAI));
+
+  const r = await req('POST', ROUTE, { qId: QID });
+
+  assert.equal(r.status, 200);
+  assert.equal(r.body.source, 'paid');
+  assert.equal(r.body.answer.text, 'Câu trả lời từ gói bundle.');
+
+  const sub = db._get(`users/${UID}/subscriptions/tuvi_answers`);
+  assert.equal(sub.usageThisPeriod, 1, 'one quota unit consumed for the new answer');
+  await close();
+});
+
+test('no entitlement, subscription quota already exhausted → 403 QUOTA_EXCEEDED, no AI call', async () => {
+  const db = makeMemoryDb();
+  seedBase(db);
+  seedTuviSubscription(db, { usageThisPeriod: 10, quotaLimit: 10 });
+
+  let aiCalled = false;
+  const { req, close } = await startServer(makeTestApp(db, async () => { aiCalled = true; return 'x'; }));
+
+  const r = await req('POST', ROUTE, { qId: QID });
+
+  assert.equal(r.status, 403);
+  assert.equal(r.body.error, 'QUOTA_EXCEEDED');
+  assert.equal(aiCalled, false);
+  await close();
+});
+
+test('no entitlement, subscription expired → 403 ENTITLEMENT_REQUIRED (falls back to legacy error)', async () => {
+  const db = makeMemoryDb();
+  seedBase(db);
+  seedTuviSubscription(db, { currentPeriodEnd: new Date(Date.now() - 10_000) });
+
+  const { req, close } = await startServer(makeTestApp(db, async () => ''));
+  const r = await req('POST', ROUTE, { qId: QID });
+
+  assert.equal(r.status, 403);
+  assert.equal(r.body.error, 'ENTITLEMENT_REQUIRED');
+  await close();
+});
+
+test('subscription quota: cached (already-answered) question costs no quota', async () => {
+  const db = makeMemoryDb();
+  seedBase(db);
+  seedTuviSubscription(db, { usageThisPeriod: 9, quotaLimit: 10 });
+  db._store.set(PAID_ANSWER_KEY, {
+    qId: QID, text: 'Đã trả lời từ trước.', status: 'done', analysisAsOf: new Date(),
+  });
+
+  let aiCalled = false;
+  const { req, close } = await startServer(makeTestApp(db, async () => { aiCalled = true; return 'x'; }));
+
+  const r = await req('POST', ROUTE, { qId: QID });
+
+  assert.equal(r.status, 200);
+  assert.equal(r.body.source, 'paid');
+  assert.equal(aiCalled, false);
+
+  const sub = db._get(`users/${UID}/subscriptions/tuvi_answers`);
+  assert.equal(sub.usageThisPeriod, 9, 'cache hit must not touch quota');
+  await close();
+});
+
+test('AI failure with subscription quota releases the consumed unit', async () => {
+  const db = makeMemoryDb();
+  seedBase(db);
+  seedTuviSubscription(db, { usageThisPeriod: 3, quotaLimit: 10 });
+
+  const callAI = async () => { throw new Error('boom'); };
+  const { req, close } = await startServer(makeTestApp(db, callAI));
+
+  const r = await req('POST', ROUTE, { qId: QID });
+
+  assert.equal(r.status, 502);
+  const sub = db._get(`users/${UID}/subscriptions/tuvi_answers`);
+  assert.equal(sub.usageThisPeriod, 3, 'quota unit released after AI failure');
+  await close();
+});
+
+test('permanent entitlement takes priority — never touches subscription quota even if present', async () => {
+  const db = makeMemoryDb();
+  seedBase(db);
+  seedEntitlement(db);
+  seedTuviSubscription(db, { usageThisPeriod: 0, quotaLimit: 10 });
+
+  const callAI = async () => 'Câu trả lời.';
+  const { req, close } = await startServer(makeTestApp(db, callAI));
+
+  const r = await req('POST', ROUTE, { qId: QID });
+
+  assert.equal(r.status, 200);
+  const sub = db._get(`users/${UID}/subscriptions/tuvi_answers`);
+  assert.equal(sub.usageThisPeriod, 0, 'legacy grant path must not consume subscription quota');
+  await close();
+});
+
 test('bundle: first grant expired, second grant active → 200 source:paid', async () => {
   const db = makeMemoryDb();
   seedBase(db);
@@ -345,6 +461,45 @@ test('paid-answer cache exists (status=done) → 200 source:paid, no AI call', a
   assert.equal(r.body.source, 'paid');
   assert.equal(r.body.answer.text, 'Câu trả lời đã lưu.');
   assert.equal(aiCalled, false, 'AI must not be called for cached paid answer');
+  await close();
+});
+
+test('lang omitted → defaults to "vi" passed to callDeepSeekForQuestion', async () => {
+  const db = makeMemoryDb();
+  seedBase(db);
+  seedEntitlement(db);
+  let capturedLang;
+  const callAI = async (_q, _p, lang) => { capturedLang = lang; return 'text'; };
+  const { req, close } = await startServer(makeTestApp(db, callAI));
+
+  await req('POST', ROUTE, { qId: QID });
+  assert.equal(capturedLang, 'vi');
+  await close();
+});
+
+test('lang:"en" is passed through to callDeepSeekForQuestion', async () => {
+  const db = makeMemoryDb();
+  seedBase(db);
+  seedEntitlement(db);
+  let capturedLang;
+  const callAI = async (_q, _p, lang) => { capturedLang = lang; return 'text'; };
+  const { req, close } = await startServer(makeTestApp(db, callAI));
+
+  await req('POST', ROUTE, { qId: QID, lang: 'en' });
+  assert.equal(capturedLang, 'en');
+  await close();
+});
+
+test('lang: unrecognized value falls back to "vi" (not passed through raw)', async () => {
+  const db = makeMemoryDb();
+  seedBase(db);
+  seedEntitlement(db);
+  let capturedLang;
+  const callAI = async (_q, _p, lang) => { capturedLang = lang; return 'text'; };
+  const { req, close } = await startServer(makeTestApp(db, callAI));
+
+  await req('POST', ROUTE, { qId: QID, lang: 'fr' });
+  assert.equal(capturedLang, 'vi');
   await close();
 });
 

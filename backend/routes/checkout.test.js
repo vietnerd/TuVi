@@ -79,6 +79,10 @@ const stubSessionAuth = (req, _res, next) => {
   req.auth = { uid: UID, app_user_id: 'app-' + UID, session_id: 'sess-test' };
   next();
 };
+const stubVerifiedIdentity = (req, _res, next) => {
+  req.auth.email = 'payer@example.com';
+  next();
+};
 
 function seedProfile(db) {
   db._store.set(`users/${UID}/profiles/${PID}`, { birthday: '1990-01-01' });
@@ -123,7 +127,7 @@ function startServer({ db, stripe, opts = {}, realAuth = false }) {
           touchSession: async () => {},
           ...opts,
         }
-      : { sessionAuth: stubSessionAuth, ...opts },
+      : { sessionAuth: stubSessionAuth, requireVerifiedIdentity: stubVerifiedIdentity, ...opts },
   }));
   const server = http.createServer(app);
   server.listen(0);
@@ -181,7 +185,9 @@ test('POST /checkout/stripe/session: happy path returns url and updates provider
   const capture = {};
   const server = startServer({ db, stripe: makeStripeStub(capture) });
   try {
-    const res = await post(server, '/api/checkout/stripe/session', { profileId: PID }, { Origin: 'https://example.test' });
+    // Origin header is spoofed here on purpose — the redirect URL must come
+    // from a fixed server config value (APP_BASE_URL), never reflect this.
+    const res = await post(server, '/api/checkout/stripe/session', { profileId: PID }, { Origin: 'https://attacker.example' });
 
     assert.equal(res.status, 200);
     assert.equal(res.body.url, 'https://stripe.test/session');
@@ -192,6 +198,7 @@ test('POST /checkout/stripe/session: happy path returns url and updates provider
     assert.equal(purchase.gateway, 'stripe');
     assert.equal(purchase.uid, UID);
     assert.equal(purchase.profileId, PID);
+    assert.equal(purchase.payerEmail, 'payer@example.com');
     assert.equal(purchase.providerCheckoutId, 'cs_test_123');
 
     assert.deepEqual(capture.args.metadata, {
@@ -202,8 +209,27 @@ test('POST /checkout/stripe/session: happy path returns url and updates provider
     assert.equal(capture.args.metadata.profileId, undefined);
     assert.equal(capture.args.metadata.amountMinor, undefined);
     assert.equal(capture.args.metadata.grantsSnapshot, undefined);
-    assert.equal(capture.args.success_url, 'https://example.test/app?payment=success');
-    assert.equal(capture.args.cancel_url, 'https://example.test/app');
+    assert.equal(capture.args.success_url, 'https://tuviai.net/app?payment=success', 'must use the fixed server config value, not the spoofed Origin header');
+    assert.equal(capture.args.cancel_url, 'https://tuviai.net/app');
+  } finally {
+    await closeServer(server);
+  }
+});
+
+test('POST /checkout/stripe/session: unverified identity -> 403 and creates no purchase', async () => {
+  const db = makeMemoryDb();
+  seedProfile(db);
+  seedProduct(db);
+  const server = startServer({
+    db,
+    stripe: makeStripeStub({}),
+    opts: { requireVerifiedIdentity: (_req, res) => res.status(403).json({ error: 'EMAIL_VERIFICATION_REQUIRED' }) },
+  });
+  try {
+    const res = await post(server, '/api/checkout/stripe/session', { profileId: PID });
+    assert.equal(res.status, 403);
+    assert.equal(res.body.error, 'EMAIL_VERIFICATION_REQUIRED');
+    assert.equal([...db._store.keys()].some(k => k.startsWith('purchases/')), false);
   } finally {
     await closeServer(server);
   }
@@ -298,6 +324,7 @@ test('POST /checkout/zalopay/order: happy path returns orderUrl and updates prov
       const purchase = db._get(`purchases/${res.body.purchaseId}`);
       assert.equal(purchase.gateway, 'zalopay');
       assert.equal(purchase.priceSnapshot.currency, 'vnd');
+      assert.equal(purchase.payerEmail, 'payer@example.com');
       assert.equal(purchase.providerCheckoutId, '20260702_abc');
 
       assert.equal(captured.uid, UID);
@@ -305,6 +332,30 @@ test('POST /checkout/zalopay/order: happy path returns orderUrl and updates prov
       assert.equal(captured.amountMinor, 99000);
       assert.equal(captured.appId, 'app-test');
       assert.equal(captured.key1, 'key-test');
+    } finally {
+      await closeServer(server);
+    }
+  });
+});
+
+test('POST /checkout/zalopay/order: unverified identity -> 403 and creates no purchase', async () => {
+  await withZaloEnv(async () => {
+    const db = makeMemoryDb();
+    seedProfile(db);
+    seedProduct(db);
+    const server = startServer({
+      db,
+      stripe: null,
+      opts: {
+        requireVerifiedIdentity: (_req, res) => res.status(403).json({ error: 'EMAIL_VERIFICATION_REQUIRED' }),
+        createZaloPayOrder: async () => ({}),
+      },
+    });
+    try {
+      const res = await post(server, '/api/checkout/zalopay/order', { profileId: PID });
+      assert.equal(res.status, 403);
+      assert.equal(res.body.error, 'EMAIL_VERIFICATION_REQUIRED');
+      assert.equal([...db._store.keys()].some(k => k.startsWith('purchases/')), false);
     } finally {
       await closeServer(server);
     }

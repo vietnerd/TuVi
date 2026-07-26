@@ -158,6 +158,12 @@ function resolveRevokeTimeout(opts) {
   return v;
 }
 
+function resolveCookieSecure(opts, req) {
+  if (typeof opts.cookieSecure === 'function') return Boolean(opts.cookieSecure(req));
+  if (typeof opts.cookieSecure === 'boolean') return opts.cookieSecure;
+  return true;
+}
+
 // ── makeRouter ─────────────────────────────────────────────────────────────────
 
 function makeRouter({ db, firebaseAuth, opts = {} }) {
@@ -210,7 +216,8 @@ function makeRouter({ db, firebaseAuth, opts = {} }) {
     let app_user_id, is_new;
     try {
       ({ app_user_id, is_new } = await _provisionIdentity(db, tokenClaims, now, opts));
-    } catch (_) {
+    } catch (e) {
+      console.error('[auth/session] PROVISIONING_ERROR:', e.code || e.message);
       return res.status(500).json({ error: 'PROVISIONING_ERROR' });
     }
 
@@ -232,7 +239,7 @@ function makeRouter({ db, firebaseAuth, opts = {} }) {
     try {
       res.cookie('__session', rawToken, {
         httpOnly: true,
-        secure:   true,
+        secure:   resolveCookieSecure(opts, req),
         sameSite: 'strict',
         path:     '/',
         maxAge:   sessionLifetimeMs,
@@ -276,7 +283,12 @@ function makeRouter({ db, firebaseAuth, opts = {} }) {
       }
     }
 
-    res.clearCookie('__session', { httpOnly: true, secure: true, sameSite: 'strict', path: '/' });
+    res.clearCookie('__session', {
+      httpOnly: true,
+      secure: resolveCookieSecure(opts, req),
+      sameSite: 'strict',
+      path: '/',
+    });
     return res.status(200).json({ revoked: true });
   });
 
@@ -319,7 +331,7 @@ function makeRouter({ db, firebaseAuth, opts = {} }) {
     try {
       res.cookie('__session', newRawToken, {
         httpOnly: true,
-        secure:   true,
+        secure:   resolveCookieSecure(opts, req),
         sameSite: 'strict',
         path:     '/',
         maxAge:   sessionLifetimeMs,

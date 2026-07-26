@@ -203,17 +203,11 @@ async function callDeepSeekHouse(houseData) {
     return { fullAnalysis: `[MOCK]\n\n${prompt.slice(0, 600)}...`, summary: `Nhà hướng ${headingToDirection(houseData.heading)}.` };
   }
 
-  let res;
-  try {
-    res = await axios.post(
-      `${process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com'}/chat/completions`,
-      { model: 'deepseek-v4-pro', messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }], temperature: 0.65, max_tokens: 3500 },
-      { headers: { Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`, 'Content-Type': 'application/json' }, timeout: 90000 }
-    );
-  } catch (err) {
-    console.error('❌ DeepSeek house error:', err.response?.status, JSON.stringify(err.response?.data));
-    throw new Error(err.response?.data?.error?.message || err.response?.data?.message || 'Dịch vụ AI tạm thời không khả dụng. Vui lòng thử lại sau.');
-  }
+  const res = await axios.post(
+    `${process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com'}/chat/completions`,
+    { model: 'deepseek-v4-pro', messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }], temperature: 0.65, max_tokens: 3500 },
+    { headers: { Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`, 'Content-Type': 'application/json' }, timeout: 90000 }
+  );
 
   const fullAnalysis = res.data.choices[0].message.content;
   return { fullAnalysis, summary: fullAnalysis.slice(0, 400) };

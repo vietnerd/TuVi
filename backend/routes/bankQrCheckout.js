@@ -3,6 +3,7 @@
 const express = require('express');
 const { makeSessionAuthMiddleware } = require('../middleware/sessionAuth');
 const { makeOwnershipChecker } = require('../middleware/ownership');
+const { makeRequireVerifiedIdentityMiddleware } = require('../middleware/requireVerifiedIdentity');
 const purchaseService = require('../services/purchaseService');
 
 const PRODUCT_ID = 'tuvi.questions.full';
@@ -15,6 +16,7 @@ function mapPurchaseError(err) {
   const statusMap = {
     PRODUCT_NOT_FOUND:       [500, 'INTERNAL_ERROR'],
     PRODUCT_HAS_NO_GRANTS:   [500, 'INTERNAL_ERROR'],
+    PROFILE_ID_REQUIRED:     [400, 'MISSING_FIELDS'],
     PRODUCT_NOT_PURCHASABLE: [409, 'PRODUCT_NOT_PURCHASABLE'],
   };
   return err.code && statusMap[err.code];
@@ -30,21 +32,19 @@ function buildQrImageUrl({ accountNumber, bankCode, amountMinor, bankRefCode }) 
   return `https://qr.sepay.vn/img?${params.toString()}`;
 }
 
-function makeRouter({ db, opts = {} }) {
-  const router                = express.Router();
-  const sessionAuth           = opts.sessionAuth ?? makeSessionAuthMiddleware(db, opts);
-  const checkOwnership        = makeOwnershipChecker(db);
-  const createPendingPurchase = opts.createPendingPurchase ?? purchaseService.createPendingPurchase;
+function makeRouter({ db, firebaseAuth, opts = {} }) {
+  const router                 = express.Router();
+  const sessionAuth            = opts.sessionAuth ?? makeSessionAuthMiddleware(db, opts);
+  const requireVerifiedIdentity = opts.requireVerifiedIdentity ?? makeRequireVerifiedIdentityMiddleware(firebaseAuth);
+  const checkOwnership         = makeOwnershipChecker(db);
+  const createPendingPurchase  = opts.createPendingPurchase ?? purchaseService.createPendingPurchase;
 
-  router.post('/checkout/bank-qr/order', sessionAuth, async (req, res) => {
-    const { profileId } = req.body || {};
+  router.post('/checkout/bank-qr/order', sessionAuth, requireVerifiedIdentity, async (req, res) => {
+    const { profileId, productId } = req.body || {};
     const uid = req.auth.uid;
+    const hasProfileId = typeof profileId === 'string' && profileId.trim().length > 0;
 
     try {
-      if (!profileId || typeof profileId !== 'string' || !profileId.trim()) {
-        return res.status(400).json({ error: 'MISSING_FIELDS' });
-      }
-
       const accountNumber = process.env.SEPAY_ACCOUNT_NUMBER;
       const bankCode      = process.env.SEPAY_BANK_CODE;
       const accountName   = process.env.SEPAY_ACCOUNT_NAME;
@@ -52,15 +52,22 @@ function makeRouter({ db, opts = {} }) {
         return res.status(503).json({ error: 'BANK_QR_NOT_CONFIGURED' });
       }
 
-      const owns = await checkOwnership(uid, profileId);
-      if (!owns) return res.status(404).json({ error: 'NOT_FOUND' });
+      // Ownership only checked when profileId is actually given — subscription
+      // products (tuvi.monthly, phongthuy.monthly) are account-scoped and have
+      // no profile to own. createPendingPurchase itself rejects with
+      // PROFILE_ID_REQUIRED if the resolved product turns out to need one.
+      if (hasProfileId) {
+        const owns = await checkOwnership(uid, profileId);
+        if (!owns) return res.status(404).json({ error: 'NOT_FOUND' });
+      }
 
       const { purchaseId, priceSnapshot } = await createPendingPurchase(db, {
         uid,
-        profileId,
-        productId: PRODUCT_ID,
+        profileId: hasProfileId ? profileId : undefined,
+        productId: productId || PRODUCT_ID,
         gateway:   'bank_qr',
         currency:  'vnd',
+        payerEmail: req.auth.email,
       });
 
       const bankRefCode = makeBankRefCode(purchaseId);

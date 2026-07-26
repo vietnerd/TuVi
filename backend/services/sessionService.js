@@ -14,6 +14,18 @@ function sessionError(code) {
   return Object.assign(new Error(code), { code });
 }
 
+// Firestore Admin SDK returns stored Dates as Timestamp instances on read, not
+// plain Date objects. Comparing a Timestamp directly against a Date with
+// <=/>= coerces both to primitives independently and silently produces wrong
+// results (e.g. a session created 1 hour in the future reads as already
+// expired) — always go through toMs() before comparing.
+function toMs(val) {
+  if (val == null) return null;
+  if (typeof val.toMillis === 'function') return val.toMillis();
+  if (val instanceof Date) return val.getTime();
+  return Number(val);
+}
+
 // ── Session lifetime resolution ───────────────────────────────────────────────
 
 function resolveLifetime(opts) {
@@ -110,7 +122,7 @@ async function getSession(db, rawCookie, now, opts = {}) {
   if (!doc.exists) throw sessionError('INVALID_SESSION');
   const data = doc.data();
   if (data.revoked) throw sessionError('SESSION_REVOKED');
-  if (data.expires_at <= now) throw sessionError('SESSION_EXPIRED');
+  if (toMs(data.expires_at) <= now.getTime()) throw sessionError('SESSION_EXPIRED');
 
   return data;
 }
@@ -157,7 +169,7 @@ async function rotateSession(db, rawCookie, claims, opts = {}) {
     // Pre-write guards — no writes scheduled yet; safe to throw:
     if (!oldDoc.exists) throw sessionError('INVALID_SESSION');
     if (oldDoc.data().revoked) throw sessionError('SESSION_REVOKED');
-    if (oldDoc.data().expires_at <= now) throw sessionError('SESSION_EXPIRED');
+    if (toMs(oldDoc.data().expires_at) <= now.getTime()) throw sessionError('SESSION_EXPIRED');
 
     const expiresAt = new Date(now.getTime() + sessionLifetimeMs);
     const newRef    = db.collection('sessions').doc(newSessionId);
@@ -213,7 +225,7 @@ async function touchSession(db, rawCookie, now, opts = {}) {
   if (!doc.exists) return false;
 
   const data = doc.data();
-  const staleness = now.getTime() - data.last_active_at.getTime();
+  const staleness = now.getTime() - toMs(data.last_active_at);
   if (staleness <= (opts.debounceMs ?? DEBOUNCE_MS)) return false;
 
   await db.collection('sessions').doc(sessionId).update({ last_active_at: now });

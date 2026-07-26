@@ -136,16 +136,18 @@ async function main() {
   const args       = process.argv.slice(2);
   const dryRun     = args.includes('--dry-run');
   const isEmulator = !!process.env.FIRESTORE_EMULATOR_HOST;
+  const confirmProduction = args.includes('--confirm-production');
   const questions  = require('./questions-v1.json');
 
-  if (!isEmulator) {
+  if (!isEmulator && !confirmProduction) {
     if (!dryRun) {
       console.error(
         '[seed-questions] Refusing to run: no emulator detected and --dry-run not set.\n' +
         '\n' +
         'Options:\n' +
         '  --dry-run                              Preview what would be seeded (no Firestore needed)\n' +
-        '  FIRESTORE_EMULATOR_HOST=localhost:8080  Write to local emulator\n'
+        '  FIRESTORE_EMULATOR_HOST=localhost:8080  Write to local emulator\n' +
+        '  --confirm-production                    Write to PRODUCTION Firestore — combine with --dry-run first\n'
       );
       process.exit(1);
     }
@@ -161,7 +163,10 @@ async function main() {
   if (admin.apps.length === 0) admin.initializeApp();
   const db = admin.firestore();
 
-  console.log(`[seed-questions] mode=${dryRun ? 'DRY-RUN (emulator diff)' : 'EMULATOR WRITE'}`);
+  const modeLabel = dryRun
+    ? (isEmulator ? 'DRY-RUN (emulator diff)' : 'DRY-RUN (production diff — no writes)')
+    : (isEmulator ? 'EMULATOR WRITE' : 'PRODUCTION WRITE');
+  console.log(`[seed-questions] mode=${modeLabel}`);
   console.log(`[seed-questions] seeding ${questions.length} question(s)...`);
 
   const results = await seedQuestions(db, questions, { dryRun });

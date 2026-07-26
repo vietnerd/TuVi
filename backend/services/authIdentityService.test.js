@@ -288,6 +288,26 @@ test('provisionIdentity: second login does NOT update display_name (snapshot pre
   assert.equal(doc.display_name, 'Nguyen Van A');
 });
 
+test('provisionIdentity: Google upgrade fills name/avatar on an existing anonymous identity and app user', async () => {
+  const db = makeMemoryDb();
+  const anonymousClaims = {
+    uid: CLAIMS_GOOGLE.uid,
+    email: undefined,
+    email_verified: false,
+    name: undefined,
+    picture: undefined,
+  };
+  const first = await provisionIdentity(db, anonymousClaims, NOW);
+  await provisionIdentity(db, CLAIMS_GOOGLE, new Date(NOW.getTime() + 1000));
+
+  const identity = db._store.get(`auth_identities/${makeIdentityId(CLAIMS_GOOGLE.uid)}`);
+  const appUser  = db._store.get(`app_users/${first.app_user_id}`);
+  assert.equal(identity.display_name, 'Nguyen Van A');
+  assert.equal(identity.avatar_url, CLAIMS_GOOGLE.picture);
+  assert.equal(appUser.display_name, 'Nguyen Van A');
+  assert.equal(appUser.avatar_url, CLAIMS_GOOGLE.picture);
+});
+
 test('provisionIdentity: second login does NOT modify app_user doc', async () => {
   const db      = makeMemoryDb();
   const result1 = await provisionIdentity(db, CLAIMS_GOOGLE, NOW);

@@ -4,6 +4,7 @@ const { randomUUID } = require('node:crypto');
 
 const MAX_ATTEMPTS  = 3;
 const LEASE_SECONDS = 120;
+const IP_CLAIM_MS   = 24 * 60 * 60 * 1000;
 
 // ── Pure state evaluator ──────────────────────────────────────────────────────
 
@@ -55,19 +56,48 @@ function toDate(val) {
  *   outcome: 'PROCESSING' | 'DONE' | 'WRONG_QUESTION' | 'EXHAUSTED'
  *   claimId: set only when a NEW claim is written (undefined when reading existing state)
  */
-async function claimFreeSlot(db, uid, profileId, qId) {
-  const profileRef = db.collection('users').doc(uid).collection('profiles').doc(profileId);
+async function claimFreeSlot(db, uid, profileId, qId, opts = {}) {
+  const userRef    = db.collection('users').doc(uid);
+  const profileRef = userRef.collection('profiles').doc(profileId);
   const answerId   = `free_${qId}`;
   const answerRef  = profileRef.collection('answers').doc(answerId);
+  const ipClaimRef = opts.ipClaimId
+    ? db.collection('free_answer_ip_claims').doc(opts.ipClaimId)
+    : null;
 
   let outcome, newClaimId, returnedFreeSlot, returnedAnswer;
 
   await db.runTransaction(async (t) => {
-    const [profileSnap, answerSnap] = await Promise.all([t.get(profileRef), t.get(answerRef)]);
+    const reads = [t.get(userRef), t.get(profileRef), t.get(answerRef)];
+    if (ipClaimRef) reads.push(t.get(ipClaimRef));
+    const [userSnap, profileSnap, answerSnap, ipClaimSnap] = await Promise.all(reads);
+
+    const now = new Date();
+    const ipClaim = ipClaimSnap?.exists ? ipClaimSnap.data() : null;
+    const ipClaimActive = ipClaim && toDate(ipClaim.expiresAt) > now;
+    const sameIpClaim = ipClaimActive
+      && ipClaim.uid === uid
+      && ipClaim.profileId === profileId
+      && ipClaim.qId === qId;
+    if (ipClaimActive && !sameIpClaim) {
+      outcome = 'IP_LIMIT';
+      return;
+    }
+
+    // Account-level history: one free answer per uid, ever. The per-profile
+    // freeSlot alone lets a user farm free answers across profiles (or by
+    // resetting profiles/current), so the claim is also recorded on the user
+    // doc. Any later claim for a different profile OR a different question
+    // is refused outright — matching both fields means even a wiped/reset
+    // profile freeSlot can only ever re-produce the same single answer.
+    const accountClaim = userSnap.exists ? (userSnap.data().freeAnswer || null) : null;
+    if (accountClaim && (accountClaim.profileId !== profileId || accountClaim.qId !== qId)) {
+      outcome = 'ACCOUNT_LIMIT';
+      return;
+    }
 
     const freeSlot   = profileSnap.exists ? (profileSnap.data().freeSlot || null) : null;
     const answerData = answerSnap.exists ? answerSnap.data() : null;
-    const now        = new Date();
     const state      = evaluateClaimState(freeSlot, !!answerData, now, qId);
 
     if (state === 'WRONG_QUESTION') {
@@ -115,6 +145,16 @@ async function claimFreeSlot(db, uid, profileId, qId) {
       lastError:    null,
     };
     t.update(profileRef, { freeSlot: newSlot });
+    t.set(userRef, { freeAnswer: { profileId, qId, claimedAt } }, { merge: true });
+    if (ipClaimRef) {
+      t.set(ipClaimRef, {
+        uid,
+        profileId,
+        qId,
+        claimedAt,
+        expiresAt: new Date(now.getTime() + IP_CLAIM_MS),
+      });
+    }
     outcome = 'PROCESSING';
     returnedFreeSlot = newSlot;
   });
@@ -188,4 +228,5 @@ module.exports = {
   failFreeAnswer,
   MAX_ATTEMPTS,
   LEASE_SECONDS,
+  IP_CLAIM_MS,
 };

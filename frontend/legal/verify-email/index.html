@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <title>Xác thực email — Tử Vi AI</title>
+  <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-auth-compat.js"></script>
+  <style>
+    :root { color-scheme: light; --red:#9f1d22; --gold:#b78327; --ink:#3c2b1d; --paper:#fff9e9; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; display:grid; place-items:center; padding:24px;
+      background:linear-gradient(145deg,#f8ebc7,#fff9e9); color:var(--ink);
+      font-family:system-ui,-apple-system,"Segoe UI",sans-serif; }
+    main { width:min(520px,100%); padding:34px 28px; text-align:center; background:rgba(255,249,233,.96);
+      border:1px solid rgba(183,131,39,.65); border-radius:22px; box-shadow:0 18px 55px rgba(74,45,15,.16); }
+    .mark { width:52px; height:52px; margin:0 auto 18px; display:grid; place-items:center;
+      border-radius:13px; color:#ffe8a6; background:var(--red); font:700 27px Georgia,serif; }
+    h1 { margin:0 0 12px; color:var(--red); font:700 28px Georgia,serif; }
+    p { margin:8px 0; line-height:1.6; }
+    .spinner { width:28px; height:28px; margin:22px auto 8px; border:3px solid #ead7a5;
+      border-top-color:var(--red); border-radius:50%; animation:spin .8s linear infinite; }
+    .success { color:#23751f; font-weight:700; }
+    .error { color:var(--red); font-weight:650; }
+    a { display:inline-block; margin-top:18px; padding:12px 20px; color:#fff; background:var(--red);
+      border-radius:10px; font-weight:700; text-decoration:none; }
+    [hidden] { display:none !important; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="mark" aria-hidden="true">占</div>
+    <h1 id="title">Đang xác thực email</h1>
+    <div id="spinner" class="spinner" role="status" aria-label="Đang xử lý"></div>
+    <p id="message">Vui lòng chờ trong giây lát…</p>
+    <p id="detail" hidden></p>
+    <a id="continue" href="/app/?account=1" hidden>Đăng nhập / Tiếp tục</a>
+  </main>
+
+  <script>
+    (async function verifyEmailAndReturn() {
+      const title = document.getElementById('title');
+      const message = document.getElementById('message');
+      const detail = document.getElementById('detail');
+      const spinner = document.getElementById('spinner');
+      const continueLink = document.getElementById('continue');
+      const params = new URLSearchParams(window.location.search);
+      const mode = params.get('mode');
+      const oobCode = params.get('oobCode');
+
+      // The action code is a live one-time credential. Remove it from the
+      // address bar immediately and never write it to logs or page content.
+      window.history.replaceState({}, '', '/verify-email/');
+
+      function showFailure(text) {
+        spinner.hidden = true;
+        title.textContent = 'Không thể xác thực email';
+        message.textContent = text;
+        message.className = 'error';
+        detail.textContent = 'Bạn có thể quay lại ứng dụng để đăng nhập hoặc yêu cầu một email xác thực mới.';
+        detail.hidden = false;
+        continueLink.hidden = false;
+      }
+
+      if (mode !== 'verifyEmail' || !oobCode) {
+        showFailure('Liên kết xác thực không hợp lệ hoặc thiếu mã xác thực.');
+        return;
+      }
+
+      try {
+        const cfgResponse = await fetch('/api/config/firebase', { credentials:'same-origin' });
+        if (!cfgResponse.ok) throw new Error('FIREBASE_CONFIG_UNAVAILABLE');
+        const cfg = await cfgResponse.json();
+        if (!firebase.apps.length) firebase.initializeApp(cfg);
+
+        await firebase.auth().applyActionCode(oobCode);
+
+        // If the email opened in the same browser profile, refresh both the
+        // Firebase user and the app's HttpOnly session before returning. On a
+        // different device there may be no current user; /app then shows login.
+        const auth = firebase.auth();
+        const currentUser = await new Promise((resolve) => {
+          let finished = false;
+          const stop = auth.onAuthStateChanged((user) => {
+            if (finished) return;
+            finished = true;
+            stop();
+            resolve(user);
+          }, () => resolve(null));
+          window.setTimeout(() => {
+            if (finished) return;
+            finished = true;
+            stop();
+            resolve(auth.currentUser);
+          }, 2500);
+        });
+        if (currentUser) {
+          await currentUser.reload();
+          const idToken = await currentUser.getIdToken(true);
+          await fetch('/api/auth/session', {
+            method:'POST', credentials:'include',
+            headers:{ 'Content-Type':'application/json' },
+            body:JSON.stringify({ idToken }),
+          });
+        }
+
+        localStorage.setItem('tuvi_email_verified_at', String(Date.now()));
+        spinner.hidden = true;
+        title.textContent = 'Email đã được xác thực';
+        message.textContent = 'Đang đưa bạn trở lại Tử Vi AI…';
+        message.className = 'success';
+        continueLink.textContent = 'Tiếp tục ngay';
+        continueLink.href = '/app/?account=1&emailVerified=1';
+        continueLink.hidden = false;
+        window.setTimeout(() => window.location.replace(continueLink.href), 1200);
+      } catch (err) {
+        const code = err && err.code;
+        if (code === 'auth/expired-action-code') {
+          showFailure('Liên kết xác thực đã hết hạn.');
+        } else if (code === 'auth/invalid-action-code') {
+          showFailure('Liên kết đã được sử dụng hoặc không còn hợp lệ.');
+        } else {
+          showFailure('Có lỗi khi xác thực email. Vui lòng thử lại từ email mới nhất.');
+        }
+      }
+    })();
+  </script>
+</body>
+</html>

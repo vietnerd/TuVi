@@ -5,6 +5,21 @@ node_modules/
 # Firebase service account — NEVER commit
 *-firebase-adminsdk-*.json
 
+# Real promo codes — ops/secret data, never commit (see scripts/promos-v1.example.json for the template)
+scripts/promos-v1.json
+
 # Build output
 frontend/website/dist/
 backend/public/output/
+
+# Local tool config / scratch — not meant for the shared repo
+.claude/
+*.pre-nav-backup
+tenp/
+
+# Firebase CLI local artifacts — not project source
+.firebase/
+firebase-auth-hosting/
+ firebase-auth-hosting/
+firebase-debug.log
+.gcloudignore

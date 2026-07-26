@@ -28,7 +28,11 @@ function validateInput(tokenClaims, now) {
   if (!tokenClaims || typeof tokenClaims.uid !== 'string' || tokenClaims.uid === '') {
     throw identityError('INVALID_CLAIMS_UID');
   }
-  if (typeof tokenClaims.email_verified !== 'boolean') {
+  // Anonymous Firebase sign-in tokens have no email at all, so the decoded
+  // token omits email_verified entirely (not false — absent). Only reject
+  // when the claim is present but not a boolean; absent defaults to false
+  // at the write sites below.
+  if (tokenClaims.email_verified !== undefined && typeof tokenClaims.email_verified !== 'boolean') {
     throw identityError('INVALID_CLAIMS_EMAIL_VERIFIED');
   }
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
@@ -90,14 +94,30 @@ async function provisionIdentity(db, tokenClaims, now, opts = {}) {
         throw identityError('IDENTITY_INVARIANT_VIOLATION');
       }
 
-      // Idempotent path: update only mutable fields.
-      // Snapshot fields (display_name, avatar_url, created_at, provider_subject,
-      // provider, identity_id) are immutable after creation.
-      tx.update(identityRef, {
+      // Idempotent path. Provider identity invariants stay immutable, but
+      // profile fields must be allowed to fill in after an anonymous Firebase
+      // user is linked to Google/email. Otherwise the initial null name/avatar
+      // becomes permanent even though the upgraded ID token contains them.
+      const identityUpdates = {
         updated_at:     now,
-        email_verified: tokenClaims.email_verified,
+        email_verified: tokenClaims.email_verified ?? false,
         provider_email: tokenClaims.email ?? null,
-      });
+      };
+      if (typeof tokenClaims.name === 'string' && tokenClaims.name.trim()) {
+        identityUpdates.display_name = tokenClaims.name.trim();
+      }
+      if (typeof tokenClaims.picture === 'string' && tokenClaims.picture.trim()) {
+        identityUpdates.avatar_url = tokenClaims.picture.trim();
+      }
+      tx.update(identityRef, identityUpdates);
+
+      if (identityUpdates.display_name || identityUpdates.avatar_url) {
+        tx.set(db.collection('app_users').doc(existing.app_user_id), {
+          ...(identityUpdates.display_name ? { display_name: identityUpdates.display_name } : {}),
+          ...(identityUpdates.avatar_url ? { avatar_url: identityUpdates.avatar_url } : {}),
+          updated_at: now,
+        }, { merge: true });
+      }
 
       return { app_user_id: existing.app_user_id, is_new: false };
     }
@@ -123,7 +143,7 @@ async function provisionIdentity(db, tokenClaims, now, opts = {}) {
       provider_subject: uid,
       app_user_id:      candidateId,
       provider_email:   tokenClaims.email   ?? null,
-      email_verified:   tokenClaims.email_verified,
+      email_verified:   tokenClaims.email_verified ?? false,
       display_name:     tokenClaims.name    ?? null,
       avatar_url:       tokenClaims.picture ?? null,
       created_at:       now,

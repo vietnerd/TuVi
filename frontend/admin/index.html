@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin · Tử Vi AI</title>
+  <style>
+    :root{--red:#9f1f24;--red2:#ba3029;--gold:#bd8728;--paper:#fffaf0;--cream:#f5e9ca;--ink:#422f22;--muted:#816e5b;--line:#d8b56d;--green:#247b3b;--shadow:0 12px 32px rgba(73,43,18,.12)}
+    *{box-sizing:border-box} body{margin:0;background:#efe2c2;color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif} button,input,select{font:inherit}
+    .top{height:70px;background:var(--paper);border-bottom:1px solid #e7d5ab;display:flex;align-items:center;justify-content:space-between;padding:0 28px;position:sticky;top:0;z-index:2}.brand{display:flex;align-items:center;gap:12px;color:var(--red);font-family:Georgia,serif;font-weight:800;font-size:21px}.mark{display:grid;place-items:center;width:42px;height:42px;border-radius:10px;background:var(--red);color:#edc966;font-size:24px}.operator{display:flex;gap:12px;align-items:center;font-size:13px}.operator strong{display:block}.shell{max-width:1220px;margin:0 auto;padding:26px}.title{margin:0;font-family:Georgia,serif;color:var(--red);font-size:32px}.subtitle{margin:7px 0 24px;color:var(--muted)}
+    .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.card{background:var(--paper);border:1px solid #ead8b0;border-radius:16px;box-shadow:var(--shadow);padding:18px}.metric-label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}.metric-value{font-size:29px;font-weight:750;margin-top:8px;color:var(--red)}
+    .panel{margin-top:18px;background:var(--paper);border:1px solid #ead8b0;border-radius:18px;box-shadow:var(--shadow);padding:20px}.panel h2{font-family:Georgia,serif;color:var(--red);margin:0 0 14px;font-size:21px}.search{display:grid;grid-template-columns:1fr 180px;gap:10px}.field{width:100%;border:1px solid var(--line);border-radius:10px;background:#fffdf7;color:var(--ink);padding:12px 14px;outline:none}.field:focus{border-color:var(--red);box-shadow:0 0 0 3px rgba(159,31,36,.1)}.btn{border:0;border-radius:10px;padding:11px 16px;background:linear-gradient(135deg,var(--red2),#8e171d);color:#fff;font-weight:700;cursor:pointer}.btn.secondary{background:transparent;color:var(--red);border:1px solid var(--red)}.btn:disabled{opacity:.55;cursor:wait}
+    .customer{display:none;margin-top:18px}.customer.show{display:block}.identity{display:flex;flex-wrap:wrap;gap:8px 22px;padding:14px;background:#f9efd6;border-radius:12px}.identity span{color:var(--muted);font-size:12px;display:block}.identity strong{overflow-wrap:anywhere}.groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}.group{border:1px solid #ead8b0;border-radius:12px;padding:14px}.group h3{font-size:15px;margin:0 0 9px}.chip{display:inline-block;padding:5px 8px;background:#f4e5c2;border-radius:7px;margin:3px;font-size:12px}.empty{color:var(--muted);font-size:13px}.status{min-height:22px;margin-top:10px;color:var(--muted);font-size:13px}.status.error{color:#a31820}.status.ok{color:var(--green)}
+    .two{display:grid;grid-template-columns:2fr 1fr;gap:18px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--muted);font-weight:650;border-bottom:1px solid #e7d4aa;padding:9px 8px;white-space:nowrap}td{border-bottom:1px solid #f0e4c9;padding:10px 8px;vertical-align:top}.mono{font-family:ui-monospace,Consolas,monospace;font-size:11px;overflow-wrap:anywhere}.badge{display:inline-block;border-radius:999px;padding:3px 8px;background:#eee0bd}.badge.paid,.badge.active{background:#dff0df;color:#226832}.badge.failed,.badge.canceled{background:#f7dcdc;color:#8e171d}
+    .login{min-height:100vh;display:grid;place-items:center;padding:20px}.login-box{width:min(430px,100%);background:var(--paper);padding:30px;border:1px solid #e2c98f;border-radius:20px;box-shadow:var(--shadow)}.login-box h1{font-family:Georgia,serif;color:var(--red);margin:16px 0 8px}.login-box p{color:var(--muted);line-height:1.5}.login-box .field{margin-top:10px}.login-box .btn{width:100%;margin-top:12px;padding:13px}.hidden{display:none!important}.loading{opacity:.62;pointer-events:none}
+    @media(max-width:850px){.grid{grid-template-columns:repeat(2,1fr)}.two,.groups{grid-template-columns:1fr}.shell{padding:16px}.top{padding:0 16px}.search{grid-template-columns:1fr}.operator .who{display:none}}
+    @media(max-width:480px){.grid{grid-template-columns:1fr 1fr}.metric-value{font-size:22px}.title{font-size:27px}.card{padding:14px}}
+  </style>
+</head>
+<body>
+  <section id="loginView" class="login">
+    <form id="loginForm" class="login-box">
+      <div class="brand"><span class="mark">占</span><span>Tử Vi AI</span></div>
+      <h1>Đăng nhập quản trị</h1>
+      <p>Chỉ tài khoản đã được cấp quyền admin mới truy cập được dữ liệu hỗ trợ khách hàng.</p>
+      <input id="email" class="field" type="email" autocomplete="username" placeholder="Email admin" required>
+      <input id="password" class="field" type="password" autocomplete="current-password" placeholder="Mật khẩu" required>
+      <button class="btn" type="submit">Đăng nhập</button>
+      <div id="loginStatus" class="status" role="status"></div>
+    </form>
+  </section>
+
+  <div id="dashboard" class="hidden">
+    <header class="top">
+      <div class="brand"><span class="mark">占</span><span>Tử Vi AI · Admin</span></div>
+      <div class="operator"><div class="who"><strong id="operatorName">Admin</strong><span id="operatorEmail"></span></div><button id="logout" class="btn secondary">Đăng xuất</button></div>
+    </header>
+    <main class="shell">
+      <h1 class="title">Trung tâm hỗ trợ</h1>
+      <p class="subtitle">Dữ liệu thật, chỉ đọc. Không có thao tác thay đổi tài khoản hoặc thanh toán.</p>
+
+      <section class="grid" aria-label="Số liệu">
+        <article class="card"><div class="metric-label">Tài khoản</div><div id="mUsers" class="metric-value">—</div></article>
+        <article class="card"><div class="metric-label">Đã xác minh</div><div id="mVerified" class="metric-value">—</div></article>
+        <article class="card"><div class="metric-label">Đã thanh toán*</div><div id="mPaying" class="metric-value">—</div></article>
+        <article class="card"><div class="metric-label">Doanh thu mẫu*</div><div id="mRevenue" class="metric-value">—</div></article>
+      </section>
+
+      <section class="panel">
+        <h2>Tìm khách hàng</h2>
+        <form id="customerForm" class="search">
+          <input id="customerQuery" class="field" placeholder="Email hoặc Firebase UID" required>
+          <button class="btn" type="submit">Tìm tài khoản</button>
+        </form>
+        <div id="customerStatus" class="status" role="status"></div>
+        <div id="customer" class="customer">
+          <div id="identity" class="identity"></div>
+          <div class="groups">
+            <div class="group"><h3>Hồ Sơ Tử Vi</h3><div id="profiles"></div></div>
+            <div class="group"><h3>Hồ Sơ Phong Thủy</h3><div id="fengProfiles"></div></div>
+            <div class="group"><h3>Gói đăng ký</h3><div id="subscriptions"></div></div>
+            <div class="group"><h3>Quyền sử dụng</h3><div id="entitlements"></div></div>
+          </div>
+          <div class="group" style="margin-top:12px"><h3>Giao dịch của khách hàng</h3><div id="customerPurchases" class="table-wrap"></div></div>
+        </div>
+      </section>
+
+      <div class="two">
+        <section class="panel"><h2>Giao dịch gần đây</h2><div id="purchases" class="table-wrap"></div></section>
+        <section class="panel"><h2>Mã ưu đãi</h2><div id="promos" class="table-wrap"></div></section>
+      </div>
+      <p class="empty">* Số thanh toán và doanh thu được tính từ tối đa 500 giao dịch gần nhất.</p>
+    </main>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.0/firebase-app.js';
+    import { getAuth, onAuthStateChanged, setPersistence, browserLocalPersistence, signInWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/10.14.0/firebase-auth.js';
+
+    const $ = id => document.getElementById(id);
+    const loginView = $('loginView');
+    const dashboard = $('dashboard');
+    let auth;
+
+    function status(id, message, kind = '') {
+      const node = $(id); node.textContent = message; node.className = `status ${kind}`;
+    }
+    function value(value) { return value === null || value === undefined || value === '' ? '—' : String(value); }
+    function short(value, length = 16) { const text = String(value || ''); return text.length > length ? `${text.slice(0, length)}…` : text; }
+    function date(value) { if (!value) return '—'; const parsed = new Date(value); return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleString('vi-VN'); }
+    function money(price) {
+      if (!price) return '—'; const currency = String(price.currency || '').toUpperCase(); const minor = Number(price.amountMinor || 0);
+      if (!/^[A-Z]{3}$/.test(currency)) return `${minor.toLocaleString()} ${currency || ''}`.trim();
+      try { return new Intl.NumberFormat(currency === 'VND' ? 'vi-VN' : 'en-US', { style:'currency', currency }).format(currency === 'VND' ? minor : minor / 100); }
+      catch (_) { return `${minor.toLocaleString()} ${currency}`; }
+    }
+    function el(tag, text, className) { const node = document.createElement(tag); if (text !== undefined) node.textContent = text; if (className) node.className = className; return node; }
+    async function api(path, options = {}) {
+      const response = await fetch(path, { credentials:'include', ...options, headers:{ 'Content-Type':'application/json', ...(options.headers || {}) } });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) { const error = new Error(body.error || `HTTP_${response.status}`); error.code = body.error; error.status = response.status; throw error; }
+      return body;
+    }
+    async function createBackendSession(user) {
+      const idToken = await user.getIdToken(true);
+      await api('/api/auth/session', { method:'POST', body:JSON.stringify({ idToken }) });
+      return api('/api/admin/me');
+    }
+    function authMessage(error) {
+      const code = error && (error.code || error.message);
+      if (code === 'ADMIN_REQUIRED') return 'Tài khoản này chưa được cấp quyền admin.';
+      if (code === 'ADMIN_ACCOUNT_DISABLED') return 'Tài khoản admin đã bị vô hiệu hóa.';
+      if (String(code).includes('invalid-credential')) return 'Email hoặc mật khẩu không đúng.';
+      return `Không thể đăng nhập: ${code || 'lỗi không xác định'}`;
+    }
+    async function enter(user) {
+      const me = await createBackendSession(user);
+      $('operatorName').textContent = me.displayName || 'Admin'; $('operatorEmail').textContent = me.email || me.uid;
+      loginView.classList.add('hidden'); dashboard.classList.remove('hidden');
+      await Promise.all([loadMetrics(), loadPurchases(), loadPromos()]);
+    }
+    async function loadMetrics() {
+      const data = await api('/api/admin/metrics');
+      $('mUsers').textContent = value(data.users.total); $('mVerified').textContent = value(data.users.verified); $('mPaying').textContent = value(data.users.payingInLatestPurchases);
+      const revenue = data.purchases.revenueMinorByCurrency || {}; const parts = Object.entries(revenue).map(([currency, amountMinor]) => money({ currency, amountMinor })); $('mRevenue').textContent = parts.join(' + ') || '0';
+    }
+    function badge(text) { return el('span', value(text), `badge ${String(text || '').toLowerCase()}`); }
+    function table(headers, rows) {
+      if (!rows.length) return el('p', 'Chưa có dữ liệu.', 'empty');
+      const table = el('table'); const head = el('thead'); const trh = el('tr'); headers.forEach(header => trh.append(el('th', header))); head.append(trh); table.append(head);
+      const body = el('tbody'); rows.forEach(cells => { const tr = el('tr'); cells.forEach(cell => { const td = el('td'); td.append(cell instanceof Node ? cell : document.createTextNode(value(cell))); tr.append(td); }); body.append(tr); }); table.append(body); return table;
+    }
+    function purchaseTable(rows) {
+      return table(['Ngày','Sản phẩm','Gateway','Số tiền','Trạng thái','UID'], rows.map(p => [date(p.paidAt || p.createdAt), p.productName || p.productId, p.gateway, money(p.priceSnapshot), badge(p.status), Object.assign(el('span', short(p.uid || p.id, 18), 'mono'), { title:p.uid || p.id })]));
+    }
+    async function loadPurchases() { const data = await api('/api/admin/purchases?limit=50'); $('purchases').replaceChildren(purchaseTable(data.purchases)); }
+    async function loadPromos() {
+      const data = await api('/api/admin/promos?limit=50');
+      $('promos').replaceChildren(table(['Mã tham chiếu','Sản phẩm','Dùng','Trạng thái'], data.promos.map(p => [el('span', p.codeRef, 'mono'), p.productId, `${p.usedCount || 0}/${p.maxUses || '∞'}`, badge(p.status)])));
+    }
+    function chips(containerId, rows, labeler) { const box = $(containerId); box.replaceChildren(); if (!rows.length) { box.append(el('p','Chưa có.','empty')); return; } rows.forEach(row => { const chip = el('span', labeler(row), 'chip'); chip.title = row.id; box.append(chip); }); }
+    function renderCustomer(data) {
+      const a = data.account; const identity = $('identity'); identity.replaceChildren();
+      [['Họ tên',a.displayName],['Email',a.email],['Firebase UID',a.uid],['Xác minh',a.emailVerified ? 'Đã xác minh' : 'Chưa xác minh'],['Đăng nhập gần nhất',date(a.lastSignInAt)],['Trạng thái',a.disabled ? 'Đã vô hiệu hóa' : 'Đang hoạt động']].forEach(([label,text]) => { const box=el('div'); box.append(el('span',label),el('strong',value(text))); identity.append(box); });
+      chips('profiles', data.profiles, p => p.displayName || p.fullName || p.name || `${p.gender || 'Hồ sơ'} · ${p.birthDate || p.birthday || p.id}`);
+      chips('fengProfiles', data.fengShuiProfiles, p => p.displayName || p.name || p.address || p.type || p.id);
+      chips('subscriptions', data.subscriptions, p => `${p.id}: ${p.status || '—'} · đến ${date(p.currentPeriodEnd)}`);
+      chips('entitlements', data.entitlements, p => `${p.id}: ${p.status || (p.active ? 'active' : '—')}`);
+      $('customerPurchases').replaceChildren(purchaseTable(data.purchases)); $('customer').classList.add('show');
+    }
+
+    $('loginForm').addEventListener('submit', async event => {
+      event.preventDefault(); status('loginStatus','Đang xác thực…'); const button=event.currentTarget.querySelector('button'); button.disabled=true;
+      try { const credential=await signInWithEmailAndPassword(auth,$('email').value.trim(),$('password').value); await enter(credential.user); }
+      catch(error){ await signOut(auth).catch(()=>{}); status('loginStatus',authMessage(error),'error'); }
+      finally{ button.disabled=false; }
+    });
+    $('logout').addEventListener('click', async () => { await api('/api/auth/session',{method:'DELETE'}).catch(()=>{}); await signOut(auth); location.reload(); });
+    $('customerForm').addEventListener('submit', async event => {
+      event.preventDefault(); const query=$('customerQuery').value.trim(); const button=event.currentTarget.querySelector('button'); button.disabled=true; $('customer').classList.remove('show'); status('customerStatus','Đang tìm…');
+      try { const key=query.includes('@')?'email':'uid'; const data=await api(`/api/admin/customer?${key}=${encodeURIComponent(query)}`); renderCustomer(data); status('customerStatus','Đã tìm thấy tài khoản.','ok'); }
+      catch(error){ status('customerStatus',error.code==='CUSTOMER_NOT_FOUND'?'Không tìm thấy tài khoản.':`Không thể tìm: ${error.code || error.message}`,'error'); }
+      finally{ button.disabled=false; }
+    });
+
+    try {
+      const config=await (await fetch('/api/config/firebase')).json(); const firebaseApp=initializeApp(config); auth=getAuth(firebaseApp); await setPersistence(auth,browserLocalPersistence);
+      let initial=true; onAuthStateChanged(auth, async user => { if (!initial) return; initial=false; if (!user) return; status('loginStatus','Đang khôi phục phiên admin…'); try { await enter(user); } catch(error) { await signOut(auth).catch(()=>{}); status('loginStatus',authMessage(error),'error'); } });
+    } catch(error) { status('loginStatus',`Không thể khởi tạo Firebase: ${error.message}`,'error'); }
+  </script>
+</body>
+</html>

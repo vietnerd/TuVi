@@ -85,23 +85,28 @@ function makeEmptyDb() {
 // ── CLI entry point ───────────────────────────────────────────────────────────
 
 async function main() {
-  const args = process.argv.slice(2);
-  const dryRun     = args.includes('--dry-run');
-  const isEmulator = !!process.env.FIRESTORE_EMULATOR_HOST;
+  const args              = process.argv.slice(2);
+  const dryRun            = args.includes('--dry-run');
+  const isEmulator        = !!process.env.FIRESTORE_EMULATOR_HOST;
+  // Deliberate escape hatch to seed real production Firestore (uses default
+  // GOOGLE_APPLICATION_CREDENTIALS, same as the running backend). Must be
+  // passed explicitly — this is the guardrail, not FIRESTORE_EMULATOR_HOST.
+  const confirmProduction = args.includes('--confirm-production');
 
-  // Safety: refuse to connect to production Firestore
-  if (!isEmulator) {
+  // Safety: refuse to connect to production Firestore unless explicitly confirmed
+  if (!isEmulator && !confirmProduction) {
     if (!dryRun) {
       console.error(
         '[seed-products] Refusing to run: no emulator detected and --dry-run not set.\n' +
         '\n' +
         'Options:\n' +
         '  --dry-run                              Preview what would be seeded (no Firestore needed)\n' +
-        '  FIRESTORE_EMULATOR_HOST=localhost:8080  Write to local emulator\n'
+        '  FIRESTORE_EMULATOR_HOST=localhost:8080  Write to local emulator\n' +
+        '  --confirm-production                    Write to PRODUCTION Firestore (uses GOOGLE_APPLICATION_CREDENTIALS) — combine with --dry-run first to preview\n'
       );
       process.exit(1);
     }
-    // dry-run without emulator: use empty mock, show what would be seeded
+    // dry-run without emulator/production: use empty mock, show what would be seeded
     console.log('[seed-products] mode=DRY-RUN (no emulator — treating all as new)');
     const products = require('./products-v1.json');
     const results  = await seedProducts(makeEmptyDb(), products, { dryRun: true });
@@ -111,13 +116,16 @@ async function main() {
     return;
   }
 
-  // Emulator path: lazy-require firebase-admin
+  // Emulator OR confirmed-production path: lazy-require firebase-admin
   const admin = require('firebase-admin');
   if (admin.apps.length === 0) admin.initializeApp();
   const db = admin.firestore();
 
   const products = require('./products-v1.json');
-  console.log(`[seed-products] mode=${dryRun ? 'DRY-RUN (emulator diff)' : 'EMULATOR WRITE'}`);
+  const modeLabel = dryRun
+    ? (isEmulator ? 'DRY-RUN (emulator diff)' : 'DRY-RUN (production diff — no writes)')
+    : (isEmulator ? 'EMULATOR WRITE' : 'PRODUCTION WRITE');
+  console.log(`[seed-products] mode=${modeLabel}`);
   console.log(`[seed-products] seeding ${products.length} product(s)...`);
 
   const results = await seedProducts(db, products, { dryRun });

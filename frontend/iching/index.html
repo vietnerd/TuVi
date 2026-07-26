@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Kinh Dịch — Gieo Quẻ Đồng Xu Bảo Đại · Tử Vi AI</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<link rel="stylesheet" href="/app/almanac.css" />
+<script src="/iching/hexagramData.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-check-compat.js"></script>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh}
+  .screen{display:none}
+  .screen.active{display:block}
+  .chip{background:var(--card);border:1.4px solid var(--card-edge);border-radius:999px;padding:9px 16px;font-size:13px;cursor:pointer;transition:all .15s ease;display:inline-flex;align-items:center;gap:6px}
+  .chip:hover{border-color:var(--gold-line)}
+  .chip.selected{border-color:var(--gold-line);background:color-mix(in srgb,var(--gold) 14%,var(--card));color:var(--red)}
+  .coin-tray{position:relative;display:flex;justify-content:center;align-items:flex-end;gap:26px;padding:20px 10px;min-height:280px;border-radius:var(--radius);background:radial-gradient(120% 100% at 50% 30%,#fbf1d9 0%,var(--paper-deep) 100%);border:1px solid var(--gold-line);overflow:hidden}
+  .dust{position:absolute;border-radius:50%;background:var(--gold-soft);opacity:0;pointer-events:none;animation:dustFloat 4s ease-in-out infinite}
+  @keyframes dustFloat{0%{opacity:0;transform:translateY(0)}20%{opacity:.55}100%{opacity:0;transform:translateY(-60px)}}
+  .coin-3d{width:78px;height:78px;position:relative;transform-style:preserve-3d}
+  .coin-3d.tossing{animation:coinToss 3.6s cubic-bezier(.28,.85,.35,1) both}
+  .coin-face{position:absolute;inset:0;border-radius:50%;backface-visibility:hidden;background-size:cover;background-position:center;box-shadow:0 6px 16px -6px rgba(74,44,26,.5),0 0 0 1.5px var(--gold-line)}
+  .coin-face.back{transform:rotateY(180deg)}
+  @keyframes coinToss{
+    0%   { transform:translateY(0) rotateY(0deg) rotateX(0deg); }
+    10%  { transform:translateY(-130px) rotateY(240deg) rotateX(70deg); }
+    26%  { transform:translateY(-210px) rotateY(700deg) rotateX(200deg); }
+    45%  { transform:translateY(-160px) rotateY(1200deg) rotateX(380deg); }
+    62%  { transform:translateY(-60px)  rotateY(1560deg) rotateX(520deg); }
+    76%  { transform:translateY(-16px)  rotateY(1680deg) rotateX(580deg); }
+    88%  { transform:translateY(-16px) rotateY(var(--settle-mid,1740deg)) rotateX(600deg); }
+    96%  { transform:translateY(-2px)  rotateY(var(--settle-near,1795deg)) rotateX(608deg); }
+    100% { transform:translateY(0)     rotateY(var(--settle,1800deg))     rotateX(612deg); }
+  }
+  .coin-glow{position:absolute;inset:-14px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--gold) 35%,transparent) 0%,transparent 70%);opacity:0;transition:opacity .3s}
+  .coin-3d.settled + .coin-glow, .coin-wrap.settled .coin-glow{opacity:1}
+  .line-yang{width:100%;height:11px;background:linear-gradient(180deg,var(--red-bright),var(--red));border-radius:6px;box-shadow:0 2px 0 var(--red-dark)}
+  .line-yin{width:100%;height:11px;display:flex;justify-content:space-between}
+  .line-yin span{width:44%;height:100%;background:linear-gradient(180deg,var(--red-bright),var(--red));border-radius:6px;box-shadow:0 2px 0 var(--red-dark)}
+  .line-row{display:flex;align-items:center;gap:10px}
+  .line-row .lbl{width:56px;font-size:10px;color:var(--ink-soft);flex-shrink:0}
+  .line-row .tag{width:120px;font-size:10px;color:var(--ink-soft);text-align:right;flex-shrink:0}
+  .changing-dot{width:8px;height:8px;border-radius:50%;background:var(--gold);box-shadow:0 0 6px var(--gold);position:relative;top:-1px}
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
+
+<script type="text/babel" data-presets="react">
+const { useState: useS, useEffect: useE, useRef: useR } = React;
+
+const PRESET_QUESTIONS = [
+  { id:"career",  label:"💼 Sự nghiệp & Công việc" },
+  { id:"wealth",  label:"💰 Tài lộc & Tiền bạc" },
+  { id:"love",    label:"❤️ Tình duyên & Gia đạo" },
+  { id:"health",  label:"🌱 Sức khỏe" },
+  { id:"decision",label:"🎯 Một quyết định tôi đang phân vân" },
+];
+
+function playCoinClink() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(1450, ctx.currentTime);
+    o.frequency.exponentialRampToValueAtTime(600, ctx.currentTime + 0.18);
+    g.gain.setValueAtTime(0.18, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
+    o.connect(g); g.connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime + 0.24);
+  } catch (e) { /* audio not critical */ }
+}
+
+// Fail-open: App Check not activated (no site key served) or reCAPTCHA
+// unavailable just means no header is attached — the backend gate itself is
+// monitor-only until APP_CHECK_ENFORCE=true (see backend/middleware/appCheck.js).
+async function appCheckHeaders() {
+  try {
+    if (window.__appCheckActive && firebase.appCheck) {
+      const t = await firebase.appCheck().getToken(false);
+      if (t && t.token) return { "X-Firebase-AppCheck": t.token };
+    }
+  } catch (e) { /* no token this call — backend logs it, doesn't block in monitor mode */ }
+  return {};
+}
+
+async function apiJson(url, body, method) {
+  const res = await fetch(url, {
+    method: method || "POST",
+    credentials: "include",
+    headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...(await appCheckHeaders()) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(json.error || "REQUEST_FAILED"); e.body = json; e.status = res.status; throw e; }
+  return json;
+}
+
+function Dust() {
+  const dots = React.useMemo(() => Array.from({ length: 10 }, (_, i) => ({
+    left: 6 + Math.random() * 88,
+    delay: Math.random() * 4,
+    size: 2 + Math.random() * 3,
+  })), []);
+  return dots.map((d, i) => (
+    <span key={i} className="dust" style={{ left: d.left + "%", bottom: 10, width: d.size, height: d.size, animationDelay: d.delay + "s" }} />
+  ));
+}
+
+function Coin({ side, spinning, settleDeg }) {
+  return (
+    <div className={"coin-wrap " + (spinning ? "" : "settled")} style={{ position:"relative" }}>
+      <div className="coin-glow"></div>
+      <div
+        className={"coin-3d " + (spinning ? "tossing" : "")}
+        style={ spinning ? { "--settle": settleDeg + "deg", "--settle-mid": (settleDeg - 6) + "deg", "--settle-near": (settleDeg - 2) + "deg" } : { transform: "rotateY(" + settleDeg + "deg)" } }
+      >
+        <div className="coin-face front" style={{ backgroundImage: "url(/iching/assets/coin-sap.png)" }}></div>
+        <div className="coin-face back" style={{ backgroundImage: "url(/iching/assets/coin-ngua.png)" }}></div>
+      </div>
+    </div>
+  );
+}
+
+function HexLine({ type, changing, idx }) {
+  return (
+    <div className="line-row">
+      <span className="lbl">Hào {idx + 1}</span>
+      <div style={{ flex:1, display:"flex", alignItems:"center", gap:8 }}>
+        {type === "liền" ? <div className="line-yang"></div> : <div className="line-yin"><span></span><span></span></div>}
+        {changing && <span className="changing-dot" title="Hào động"></span>}
+      </div>
+      <span className="tag">{changing ? "Hào động" : ""}</span>
+    </div>
+  );
+}
+
+function ResultCard({ pillLabel, icon, text }) {
+  return (
+    <div className="card-cream framed" style={{ padding:16, marginBottom:14 }}>
+      <div className="pill" style={{ marginBottom:10 }}>
+        <span className="pill-ico">{icon}</span>{pillLabel}
+      </div>
+      <div className="prose"><p>{text}</p></div>
+    </div>
+  );
+}
+
+function App() {
+  const [booting, setBooting] = useS(true);
+  const [sessionReady, setSessionReady] = useS(false);
+  const [canRead, setCanRead] = useS(true);
+  const [screen, setScreen] = useS("toss"); // toss | question | loading | result | usedtoday | error
+  const [error, setError] = useS("");
+
+  const [selectedPreset, setSelectedPreset] = useS(null);
+  const [customQuestion, setCustomQuestion] = useS("");
+
+  const [tosses, setTosses] = useS([]); // [{coins:[...], primaryType, changedType, isChanging, name}]
+  const [tossIdx, setTossIdx] = useS(0);
+  const [coinSpin, setCoinSpin] = useS(false);
+  const [settleDegs, setSettleDegs] = useS([0,0,0]);
+
+  const [reading, setReading] = useS(null);
+  const [primaryHex, setPrimaryHex] = useS(null);
+  const [changedHex, setChangedHex] = useS(null);
+  const [pendingBinary, setPendingBinary] = useS(null); // { primaryBinary, changedBinary, changingLines }
+
+  // ── Bootstrap: anonymous Firebase session (same pattern as /app) ──
+  useE(() => {
+    (async () => {
+      try {
+        const cfgRes = await fetch("/api/config/firebase");
+        if (!cfgRes.ok) throw new Error("FIREBASE_WEB_CONFIG_NOT_SET");
+        const cfg = await cfgRes.json();
+        if (!firebase.apps.length) firebase.initializeApp(cfg);
+        // Activate App Check only when the server says it's configured. Own
+        // try/catch so a reCAPTCHA/App-Check failure can never abort sign-in
+        // below — same isolation as frontend/public/index.html.
+        if (cfg.appCheckSiteKey && firebase.appCheck && !window.__appCheckActive) {
+          try {
+            firebase.appCheck().activate(cfg.appCheckSiteKey, true);
+            window.__appCheckActive = true;
+          } catch (e) { console.warn("App Check activate failed:", e.message || e); }
+        }
+        const cred = await firebase.auth().signInAnonymously();
+        const idToken = await cred.user.getIdToken();
+        await apiJson("/api/auth/session", { idToken });
+        setSessionReady(true);
+        const status = await apiJson("/api/iching/status", null, "GET");
+        setCanRead(status.canRead);
+        if (!status.canRead) setScreen("usedtoday");
+      } catch (e) {
+        setError("Không thể khởi tạo phiên: " + (e.message || e));
+        setScreen("error");
+      } finally {
+        setBooting(false);
+      }
+    })();
+  }, []);
+
+  function questionText() {
+    if (selectedPreset) return PRESET_QUESTIONS.find(q => q.id === selectedPreset).label.replace(/^\S+\s/, "");
+    return customQuestion.trim();
+  }
+
+  // auto=true chains automatically through the remaining tosses ("Gieo Đủ 6 Hào").
+  // auto=false stops after this one toss, waiting for the user to click again
+  // ("Gieo Từng Hào" — manual, ritual pacing).
+  function tossOneStep(auto) {
+    if (coinSpin || tosses.length >= 6) return;
+    setCoinSpin(true);
+    const sides = [Math.random() < 0.5 ? "Sấp" : "Ngửa", Math.random() < 0.5 ? "Sấp" : "Ngửa", Math.random() < 0.5 ? "Sấp" : "Ngửa"];
+    // settle rotation: 0deg keeps front (Sap) facing, 180deg reveals back (Ngua) — full
+    // spins are already baked into the keyframe %s; only the 0/180 remainder matters.
+    const baseSpins = 1800;
+    const degs = sides.map(s => baseSpins + (s === "Ngửa" ? 180 : 0));
+    setSettleDegs(degs);
+
+    setTimeout(() => playCoinClink(), 2520);
+    setTimeout(() => playCoinClink(), 3280);
+
+    setTimeout(() => {
+      setCoinSpin(false);
+      const sapCount = sides.filter(s => s === "Sấp").length;
+      let primaryType = "liền", changedType = "liền", isChanging = false, name = "";
+      if (sapCount === 3) { primaryType = "đứt"; changedType = "liền"; isChanging = true; name = "Lão Dương (Hào Động)"; }
+      else if (sapCount === 0) { primaryType = "liền"; changedType = "đứt"; isChanging = true; name = "Lão Âm (Hào Động)"; }
+      else if (sapCount === 2) { primaryType = "đứt"; changedType = "đứt"; isChanging = false; name = "Thiếu Âm (Hào Tĩnh)"; }
+      else { primaryType = "liền"; changedType = "liền"; isChanging = false; name = "Thiếu Dương (Hào Tĩnh)"; }
+
+      setTosses(prev => {
+        const updated = [...prev, { coins: sides, primaryType, changedType, isChanging, name }];
+        if (updated.length < 6 && auto) {
+          setTimeout(() => { setTossIdx(updated.length); tossOneStep(true); }, 500);
+        } else if (updated.length === 6) {
+          setTimeout(() => revealHexagram(updated), 600);
+        }
+        return updated;
+      });
+    }, 3600);
+  }
+
+  // After the 6th toss: compute and show the hexagram, THEN ask what the user
+  // wants to inquire about — matches traditional practice (the hexagram is
+  // cast first, the question is framed in light of what came up).
+  function revealHexagram(finalTosses) {
+    const primaryBinary = finalTosses.map(t => t.primaryType === "liền" ? "1" : "0").join("");
+    const hasChanging = finalTosses.some(t => t.isChanging);
+    const changedBinary = hasChanging ? finalTosses.map(t => t.changedType === "liền" ? "1" : "0").join("") : null;
+
+    const pHex = IChingData.getHexagram(primaryBinary);
+    const cHex = changedBinary ? IChingData.getHexagram(changedBinary) : null;
+    setPrimaryHex(pHex);
+    setChangedHex(cHex);
+
+    const changingLines = finalTosses
+      .map((t, idx) => t.isChanging ? ("Hào thứ " + (idx+1) + " (từ dưới lên) là hào động (" + t.name + "), biến thành vạch " + (t.changedType === "liền" ? "Liền (Dương)" : "Đứt (Âm)") + ".") : null)
+      .filter(Boolean);
+
+    setPendingBinary({ primaryBinary, changedBinary, changingLines });
+    setScreen("question");
+  }
+
+  async function submitQuestion() {
+    if (!questionText() || !pendingBinary) return;
+    setScreen("loading");
+    try {
+      const result = await apiJson("/api/iching/interpret", {
+        binary: pendingBinary.primaryBinary,
+        changedBinary: pendingBinary.changedBinary,
+        changingLines: pendingBinary.changingLines,
+        question: questionText(),
+      });
+      setReading(result.reading);
+      setScreen("result");
+    } catch (e) {
+      if (e.status === 409) {
+        setCanRead(false);
+        setScreen("usedtoday");
+      } else {
+        setError("Luận giải thất bại: " + (e.message || e));
+        setScreen("error");
+      }
+    }
+  }
+
+  function resetAll() {
+    setTosses([]); setTossIdx(0); setReading(null); setPrimaryHex(null); setChangedHex(null);
+    setSelectedPreset(null); setCustomQuestion(""); setPendingBinary(null);
+    setScreen(canRead ? "toss" : "usedtoday");
+  }
+
+  if (booting) {
+    return (
+      <div className="almanac-root">
+        <div className="almanac-page tex"><div className="scene" style={{textAlign:"center", paddingTop:120}}>
+          <div className="kicker" style={{justifyContent:"center"}}>Đang khởi tạo...</div>
+        </div></div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="almanac-root">
+      <div className="almanac-page tex">
+        <nav style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'12px 16px',background:'var(--card)',borderBottom:'1px solid var(--gold-line)',position:'sticky',top:0,zIndex:1000}}>
+          <a href="/" style={{display:'flex',alignItems:'center',gap:8,textDecoration:'none'}}>
+            <span style={{background:'var(--red)',borderRadius:7,width:30,height:30,display:'flex',alignItems:'center',justifyContent:'center',fontFamily:'var(--font-display)',fontWeight:800,fontSize:16,color:'var(--gold-soft)'}}>占</span>
+            <span style={{fontFamily:'var(--font-display)',fontWeight:700,color:'var(--red)',fontSize:14}}>Tử Vi AI</span>
+          </a>
+          <div style={{display:'flex',gap:10,alignItems:'center'}}>
+            <a href="/app/" style={{textDecoration:'none',fontFamily:'var(--font-ui)',fontSize:11,color:'var(--ink-soft)',border:'1px solid var(--gold-line)',padding:'5px 12px',borderRadius:8,fontWeight:600}}>🔮 Tử Vi</a>
+            <a href="/phongthuynha/" style={{textDecoration:'none',fontFamily:'var(--font-ui)',fontSize:11,color:'var(--ink-soft)',border:'1px solid var(--gold-line)',padding:'5px 12px',borderRadius:8,fontWeight:600}}>🧭 Phong Thủy</a>
+          </div>
+        </nav>
+
+        <div className="scene" style={{maxWidth:640, margin:"0 auto"}}>
+
+          {screen === "error" && (
+            <div className="card-cream" style={{padding:20, textAlign:"center"}}>
+              <div className="display" style={{fontSize:20, marginBottom:8}}>Có lỗi xảy ra</div>
+              <p className="note">{error}</p>
+              <button className="btn btn-ghost btn-sm" style={{marginTop:14}} onClick={() => location.reload()}>Thử lại</button>
+            </div>
+          )}
+
+          {screen === "usedtoday" && (
+            <div className="card-cream framed" style={{padding:24, textAlign:"center"}}>
+              <div style={{fontSize:40, marginBottom:10}}>☯</div>
+              <div className="display" style={{fontSize:20, marginBottom:8}}>Bạn đã gieo quẻ hôm nay rồi</div>
+              <p className="note">Kinh Dịch chỉ cho phép gieo quẻ 1 lần mỗi ngày — giữ đúng tinh thần "hỏi 1 việc, xem 1 quẻ" của cổ nhân. Hãy quay lại vào ngày mai.</p>
+              <div className="hairline" style={{margin:"16px 0"}}></div>
+              <a href="/app/" className="btn btn-gold btn-sm" style={{textDecoration:"none", display:"inline-flex", width:"auto", padding:"11px 20px"}}>Xem Tử Vi trong lúc chờ →</a>
+            </div>
+          )}
+
+          {screen === "toss" && (
+            <div style={{textAlign:"center"}}>
+              <div className="kicker" style={{justifyContent:"center", marginBottom:6}}>☯ Kinh Dịch Thần Toán</div>
+              <div className="display" style={{fontSize:24, marginBottom:10}}>Gieo Quẻ Hôm Nay</div>
+              <div className="kicker" style={{justifyContent:"center", marginBottom:10}}>Hào thứ {Math.min(tosses.length + (coinSpin?1:0), 6)} / 6</div>
+              <div className="coin-tray" style={{marginBottom:18}}>
+                <Dust />
+                {[0,1,2].map(i => <Coin key={i} side="?" spinning={coinSpin} settleDeg={settleDegs[i]} />)}
+              </div>
+
+              {tosses.length < 6 && (
+                <div style={{display:"flex", gap:10, justifyContent:"center", marginBottom:18, flexWrap:"wrap"}}>
+                  <button className="btn btn-ghost btn-sm" style={{width:"auto", padding:"10px 18px"}} disabled={coinSpin} onClick={() => tossOneStep(false)}>
+                    🪙 Gieo Từng Hào
+                  </button>
+                  <button className="btn btn-gold btn-sm" style={{width:"auto", padding:"10px 18px"}} disabled={coinSpin} onClick={() => tossOneStep(true)}>
+                    🎲 Gieo Đủ 6 Hào
+                  </button>
+                </div>
+              )}
+
+              <div style={{display:"flex", flexDirection:"column-reverse", gap:6}}>
+                {tosses.map((t, idx) => <HexLine key={idx} type={t.primaryType} changing={t.isChanging} idx={idx} />)}
+              </div>
+              {tosses.length < 6 && <p className="note" style={{marginTop:14}}>{coinSpin ? "Đang gieo..." : "Bấm 1 trong 2 nút trên để tiếp tục."}</p>}
+            </div>
+          )}
+
+          {screen === "question" && primaryHex && (
+            <div>
+              <div className="card-cream framed" style={{padding:16, textAlign:"center", marginBottom:20}}>
+                <div className="han" style={{fontSize:30, color:"var(--red)", marginBottom:2}}>{primaryHex.characters}</div>
+                <div className="display" style={{fontSize:19}}>{primaryHex.name}</div>
+                <p className="note" style={{marginTop:4}}>Quẻ đã hiện ra{changedHex ? " · sẽ biến thành " + changedHex.name : ""}</p>
+              </div>
+
+              <p className="note" style={{marginBottom:16, textAlign:"center"}}>Bạn muốn hỏi quẻ về điều gì?</p>
+
+              <div style={{display:"flex", flexWrap:"wrap", gap:8, justifyContent:"center", marginBottom:16}}>
+                {PRESET_QUESTIONS.map(q => (
+                  <div key={q.id} className={"chip " + (selectedPreset === q.id ? "selected" : "")}
+                    onClick={() => { setSelectedPreset(q.id); setCustomQuestion(""); }}>
+                    {q.label}
+                  </div>
+                ))}
+              </div>
+
+              <div className="card-cream" style={{padding:14, marginBottom:20}}>
+                <label className="field-label">✍️ Hoặc tự nhập câu hỏi riêng</label>
+                <textarea
+                  value={customQuestion}
+                  onChange={e => { setCustomQuestion(e.target.value); setSelectedPreset(null); }}
+                  placeholder="Ví dụ: Tôi có nên nhận công việc mới không?"
+                  rows={2}
+                  style={{width:"100%", background:"var(--paper)", border:"1.4px solid var(--card-edge)", borderRadius:10, padding:"10px 12px", fontFamily:"var(--font-ui)", color:"var(--ink)", resize:"vertical"}}
+                />
+              </div>
+
+              <button className="btn btn-primary" disabled={!questionText()} onClick={submitQuestion}>
+                🔮 Xem Luận Giải
+              </button>
+            </div>
+          )}
+
+          {screen === "loading" && (
+            <div style={{textAlign:"center", paddingTop:40}}>
+              <div style={{fontSize:44, marginBottom:14}}>☯</div>
+              <div className="display" style={{fontSize:18, marginBottom:8}}>Đang Luận Giải Quẻ...</div>
+              <p className="note">Bậc thầy Kinh Dịch đang tra cứu cổ thư, xin chờ trong giây lát.</p>
+            </div>
+          )}
+
+          {screen === "result" && reading && primaryHex && (
+            <div>
+              <div className="card-cream framed" style={{padding:18, textAlign:"center", marginBottom:16}}>
+                <div className="han" style={{fontSize:34, color:"var(--red)", marginBottom:4}}>{primaryHex.characters}</div>
+                <div className="display" style={{fontSize:22}}>{primaryHex.name}</div>
+                <p className="note" style={{marginTop:4}}>{primaryHex.vietnameseName} · {primaryHex.element}</p>
+                {changedHex && (
+                  <React.Fragment>
+                    <div className="hairline" style={{margin:"12px 0"}}></div>
+                    <p className="note">Biến thành: <strong style={{color:"var(--red)"}}>{changedHex.name}</strong> ({changedHex.characters})</p>
+                  </React.Fragment>
+                )}
+              </div>
+
+              <ResultCard pillLabel="Tổng Quan Quẻ" icon="☯" text={reading.tongQuan} />
+              <ResultCard pillLabel="Hào Động" icon="⚡" text={reading.haoDong} />
+              <ResultCard pillLabel="Sự Nghiệp & Tài Lộc" icon="💼" text={reading.suNghiep} />
+              <ResultCard pillLabel="Tình Duyên & Gia Đạo" icon="❤️" text={reading.tinhDuyen} />
+              <ResultCard pillLabel="Sức Khỏe" icon="🌱" text={reading.suKhoe} />
+              <ResultCard pillLabel="Lời Khuyên" icon="🧭" text={reading.loiKhuyen} />
+
+              <div className="card-cream" style={{padding:16, marginTop:6, marginBottom:16, background:"color-mix(in srgb,var(--gold) 10%,var(--card))"}}>
+                <div className="font-bold" style={{fontFamily:"var(--font-display)", color:"var(--red)", marginBottom:6}}>Muốn hiểu sâu hơn về vận mệnh cả năm?</div>
+                <p className="note" style={{marginBottom:10}}>Kinh Dịch cho biết vận hạn trước mắt — Tử Vi Đẩu Số luận giải toàn diện sự nghiệp, tình duyên, sức khỏe theo lá số riêng của bạn.</p>
+                <a href="/app/" className="btn btn-gold btn-sm" style={{textDecoration:"none", display:"inline-flex", width:"auto", padding:"10px 18px"}}>Xem Lá Số Tử Vi →</a>
+              </div>
+
+              <p className="note">Đã dùng hết lượt gieo quẻ miễn phí hôm nay. Hẹn gặp lại ngày mai.</p>
+            </div>
+          )}
+
+        </div>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>

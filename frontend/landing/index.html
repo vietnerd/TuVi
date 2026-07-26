@@ -3,46 +3,57 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Tử Vi AI · Vận Mệnh & Phong Thủy</title>
-  <meta name="description" content="Luận giải vận mệnh AI: Tử Vi Đẩu Số · Chỉ Tay · Coi Tướng · Phong Thủy Nhà Ở">
+  <title>Tử Vi AI · Kinh Dịch · Phong Thủy</title>
+  <meta name="description" content="Gieo quẻ Kinh Dịch, luận giải vận mệnh AI: Tử Vi Đẩu Số · Chỉ Tay · Coi Tướng · Phong Thủy Nhà Ở · Đất Đai">
   <style>
     *{margin:0;padding:0;box-sizing:border-box}
     html,body{height:100%;background:#070518;color:#f6e6c3;font-family:serif}
     body{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;text-align:center;padding:28px 20px}
-    .seal{width:88px;height:88px;margin:0 auto 24px;background:#8b2020;border-radius:18px;display:flex;align-items:center;justify-content:center;font-size:54px;line-height:1;box-shadow:0 0 40px #8b202060,0 0 80px #8b202030}
+    .coins{display:flex;justify-content:center;gap:-10px;margin-bottom:18px;position:relative;height:96px}
+    .coins img{width:88px;height:88px;border-radius:50%;box-shadow:0 8px 24px -6px rgba(0,0,0,.6),0 0 0 2px #d4af3760;object-fit:cover}
+    .coins img:first-child{transform:translateX(14px) rotate(-8deg)}
+    .coins img:last-child{transform:translateX(-14px) rotate(8deg)}
     h1{font-size:clamp(1.5rem,5vw,2.6rem);color:#e0c87a;letter-spacing:.05em;margin-bottom:8px}
-    .subtitle{font-size:.9rem;color:#b09060;margin-bottom:36px;line-height:1.7}
-    .divider{width:50px;height:1px;background:#2d2060;margin:0 auto 32px}
+    .subtitle{font-size:.9rem;color:#b09060;margin-bottom:30px;line-height:1.7}
+    .divider{width:50px;height:1px;background:#5a3a20;margin:0 auto 28px}
     .buttons{display:flex;flex-direction:column;gap:14px;width:100%;max-width:340px}
     .btn{display:block;width:100%;padding:18px 24px;border-radius:16px;text-decoration:none;cursor:pointer;border:none;font-family:serif;transition:all .25s}
-    .btn-primary{background:linear-gradient(135deg,#7b2ff7,#8b2020,#d4af37);color:#fff;font-size:1.05rem;font-weight:bold;box-shadow:0 4px 20px #7b2ff730}
+    .btn-primary{background:linear-gradient(135deg,#ab2e22,#8c1d1d,#b58836);color:#fff;font-size:1.1rem;font-weight:bold;box-shadow:0 4px 20px #8c1d1d40}
     .btn-primary:hover{opacity:.9;transform:translateY(-2px)}
-    .btn-secondary{background:#10091a;border:1px solid #2d2060;color:#e0c87a;font-size:1rem}
-    .btn-secondary:hover{border-color:#d4af37;box-shadow:0 0 20px #d4af3720;transform:translateY(-2px)}
+    .btn-secondary{background:#150c1a;border:1px solid #5a3a20;color:#e0c87a;font-size:.95rem}
+    .btn-secondary:hover{border-color:#b58836;box-shadow:0 0 20px #b5883620;transform:translateY(-2px)}
     .btn-icon{font-size:1.4rem;margin-bottom:6px;display:block}
     .btn-label{font-size:.7rem;color:rgba(255,255,255,.5);margin-top:4px;font-family:monospace;letter-spacing:.05em}
-    .footer{font-size:.7rem;color:#4a3a6a;font-family:monospace;margin-top:36px}
+    .footer{font-size:.7rem;color:#7a6a4a;font-family:monospace;margin-top:32px}
   </style>
 </head>
 <body>
-  <div class="seal">占</div>
-  <h1>Tử Vi · Vận Mệnh AI</h1>
-  <p class="subtitle">Tử Vi Đẩu Số · Chỉ Tay · Coi Tướng<br>Phong Thủy Nhà Ở · Đất Đai</p>
+  <div class="coins">
+    <img src="/iching/assets/coin-sap.png" alt="Đồng xu Bảo Đại" />
+    <img src="/iching/assets/coin-ngua.png" alt="Đồng xu Bảo Đại" />
+  </div>
+  <h1>Gieo Quẻ Kinh Dịch</h1>
+  <p class="subtitle">Đồng xu Bảo Đại cổ · Luận giải AI theo cổ thư<br>Tử Vi Đẩu Số · Chỉ Tay · Coi Tướng · Phong Thủy Nhà Ở · Đất Đai</p>
   <div class="divider"></div>
 
   <div class="buttons">
-    <a class="btn btn-primary" href="/app/">
+    <a class="btn btn-primary" href="/iching/">
+      <span class="btn-icon">🪙</span>
+      Gieo Quẻ Ngay
+      <div class="btn-label">MIỄN PHÍ · 1 QUẺ MỖI NGÀY</div>
+    </a>
+    <a class="btn btn-secondary" href="/app/">
       <span class="btn-icon">🔮</span>
       Tử Vi AI
-      <div class="btn-label">CHỤP CHỈ TAY · LÁ SỐ · LUẬN GIẢI</div>
+      <div class="btn-label" style="color:#b5883680">CHỤP CHỈ TAY · LÁ SỐ · LUẬN GIẢI</div>
     </a>
     <a class="btn btn-secondary" href="/phongthuynha/">
-      <span class="btn-icon">🏠</span>
-      Phong Thủy Nhà
-      <div class="btn-label" style="color:#d4af3780">BÁT TRẠCH · CẢM BIẾN ĐIỆN THOẠI</div>
+      <span class="btn-icon">🧭</span>
+      Phong Thủy
+      <div class="btn-label" style="color:#b5883680">NHÀ Ở · ĐẤT ĐAI</div>
     </a>
   </div>
 
-  <p class="footer">© 2026 tuviai.net</p>
+  <p class="footer">© 2026 tuviai.net · <a href="/terms/">Điều khoản</a> · <a href="/privacy/">Bảo mật</a> · <a href="mailto:support@tuviai.net">Hỗ trợ</a></p>
 </body>
 </html>

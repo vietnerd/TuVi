@@ -1,0 +1,37 @@
+<!--
+  Renewal-reminder HTML body (sent a few days before a bundle subscription's
+  period ends, offering a Stripe Promotion Code discount on the renewal).
+  Loaded and token-substituted by emails/renewalReminder.js — replace this
+  whole file with a Stripo export when the real branded design is ready.
+  Requirements for that export:
+
+    1. The four tokens below — {{RENEW_LINK}}, {{PROMO_CODE}}, {{EXPIRES_AT}},
+       {{UNSUBSCRIBE_URL}}
+       — must appear literally somewhere in the exported HTML (as plain text
+       inside a text/content block in Stripo). Turn off any "smart quotes"/
+       typography autocorrect in the editor first — it can silently mangle
+       the double curly braces into curly quote characters, which breaks the
+       substitution silently.
+    2. Only these three tokens are substituted — plain string replace, no
+       templating engine, no HTML escaping. All three are server-controlled
+       (a generated link, a fixed promo code string, a formatted date) —
+       never user-supplied content.
+    3. This is the HTML *body* only. Email subject stays generated in
+       renewalReminder.js.
+    4. Keep it a self-contained fragment (inline CSS, table-based layout) —
+       no <html>/<head>/external stylesheet/JS.
+-->
+<div style="font-family:-apple-system,'Segoe UI',sans-serif;max-width:480px;margin:0 auto;color:#302316">
+  <h2 style="color:#8b2020;margin:0 0 12px">Gói của bạn sắp hết hạn</h2>
+  <p style="margin:0 0 16px">Gói AI Tử Vi · Phong Thủy của bạn sẽ hết hạn vào <strong>{{EXPIRES_AT}}</strong>. Gia hạn ngay hôm nay để được giảm <strong>20%</strong> cho kỳ tiếp theo.</p>
+  <div style="text-align:center;margin:20px 0">
+    <a href="{{RENEW_LINK}}" style="display:inline-block;background:#8b2020;color:#fff;text-decoration:none;font-weight:700;padding:12px 28px;border-radius:8px">Gia hạn ngay · Giảm 20%</a>
+  </div>
+  <p style="color:#715e47;font-size:13px;margin:0 0 4px">Hoặc dùng mã tại trang thanh toán:</p>
+  <p style="font-family:monospace;font-size:18px;font-weight:700;letter-spacing:.08em;margin:0 0 16px">{{PROMO_CODE}}</p>
+  <div style="border-top:1px solid #e1d5c3;margin-top:24px;padding-top:14px;text-align:center;color:#806f5c;font-size:11px;line-height:1.7">
+    <div>© 2026 Tử Vi AI · <a href="https://tuviai.net" style="color:#8b2020">tuviai.net</a></div>
+    <div><a href="https://tuviai.net/terms/" style="color:#715e47">Điều khoản</a> · <a href="https://tuviai.net/privacy/" style="color:#715e47">Chính sách bảo mật</a> · <a href="mailto:support@tuviai.net" style="color:#715e47">Hỗ trợ</a></div>
+    <div><a href="{{UNSUBSCRIBE_URL}}" style="color:#715e47">Hủy nhận email ưu đãi</a></div>
+  </div>
+</div>

@@ -333,7 +333,7 @@
 
 /* ---------- Modal (DOB popper) ---------- */
 .modal-overlay {
-  position: absolute; inset: 0; z-index: 80;
+  position: fixed; inset: 0; z-index: 180;
   background: rgba(40,22,10,.5); backdrop-filter: blur(3px);
   display: flex; align-items: flex-end; justify-content: center;
   opacity: 1;
@@ -366,14 +366,17 @@
   height: 36px; scroll-snap-align: center;
   display:flex; align-items:center; justify-content:center;
   font-family: var(--font-display); font-size: 18px; color: var(--ink-soft);
-  transition: color .15s, transform .15s, opacity .15s; opacity:.5;
+  transition: color .15s, transform .15s, opacity .15s; opacity:.72;
 }
 .wheel-item.sel { color: var(--red); font-weight: 800; font-size: 22px; opacity: 1; }
 .wheel-window {
-  position: absolute; left: 0; right: 0; top: 72px; height: 36px;
+  position: absolute; left: 0; right: 0; top: 90px; height: 36px;
   border-top: 1.5px solid var(--gold-line); border-bottom: 1.5px solid var(--gold-line);
   pointer-events: none; background: color-mix(in srgb,var(--gold) 8%, transparent);
 }
+.profile-modal-sheet { max-height: calc(100dvh - 24px); overflow-y: auto; }
+.profile-date-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+.profile-date-grid select { width:100%; padding:11px 8px; border:1px solid var(--gold-line); border-radius:9px; background:var(--card); color:var(--ink); font-family:var(--font-ui); }
 .wheel-cap { text-align:center; font-size: 10px; letter-spacing:.14em; text-transform:uppercase; color: var(--ink-soft); margin-bottom: 4px; }
 
 /* ---------- Tử Vi chart (4x4 lá số) ---------- */

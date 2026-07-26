@@ -15,20 +15,21 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,700;0,800;0,900;1,500;1,600&family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="almanac.css" />
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <style>
     html, body { margin: 0; padding: 0; min-height: 100%; }
     body {
       background: radial-gradient(120% 90% at 50% 0%, #2a2018 0%, #181210 55%, #0d0a08 100%);
       font-family: 'Be Vietnam Pro', system-ui, sans-serif;
-      padding-bottom: 32px;
+      padding-bottom: 0;
     }
-    .app-wrap { max-width: 430px; margin: 0 auto; }
+    .app-wrap { width:100%; max-width:720px; margin:0 auto; box-sizing:border-box; }
+    .almanac-root { min-height:100vh; box-sizing:border-box; padding-bottom:calc(76px + env(safe-area-inset-bottom)); background:var(--paper); }
     .almanac-root .scene { padding-top: 28px; }
     #boot { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
       color:#b58836; font-family:'Playfair Display',serif; font-size:22px; letter-spacing:.1em; }
-    /* Reading prose in scrollable box */
-    .reading-scroll { max-height: 55vh; overflow-y: auto; padding-right: 4px; }
+    /* Let the page itself scroll. A nested 55vh scroller made the final
+       section look missing on mobile and was especially awkward in a PWA. */
+    .reading-scroll { overflow:visible; padding-right:0; }
     .reading-scroll::-webkit-scrollbar { width: 4px; }
     .reading-scroll::-webkit-scrollbar-track { background: transparent; }
     .reading-scroll::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--gold) 40%, transparent); border-radius: 99px; }
@@ -50,6 +51,31 @@
     .bnav-btn { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; padding:10px 4px 8px; background:none; border:none; cursor:pointer; font-size:9px; font-family:var(--font-ui); font-weight:600; color:var(--ink-soft); letter-spacing:.08em; text-transform:uppercase; transition:color .15s; }
     .bnav-btn.on { color:var(--red); }
     .bnav-btn:hover { color:var(--gold); }
+    .desktop-nav-links { display:none !important; }
+    .mobile-bottom-nav { position:fixed; left:50%; bottom:0; transform:translateX(-50%); width:min(100%,720px); z-index:1100; display:grid; grid-template-columns:repeat(5,1fr); background:var(--paper); border-top:1px solid var(--gold-line); padding:6px 4px calc(6px + env(safe-area-inset-bottom)); box-sizing:border-box; box-shadow:0 -5px 18px rgba(35,20,8,.16); }
+    .mobile-bottom-nav button,.mobile-bottom-nav a { min-width:0; display:flex; flex-direction:column; align-items:center; gap:2px; padding:4px 1px; border:0; background:transparent; color:var(--ink-soft); text-decoration:none; font:600 9px var(--font-ui); cursor:pointer; }
+    .mobile-bottom-nav .nav-icon { font-size:18px; line-height:1.1; }
+    .auth-modal-card { width:100%; max-width:500px; padding:26px; border-radius:14px; box-sizing:border-box; }
+    .auth-modal-card input { width:100%; min-width:0; box-sizing:border-box; font-size:16px; }
+    .auth-input { width:100%; min-width:0; box-sizing:border-box; background:var(--paper); border:1px solid var(--gold-line); border-radius:8px; padding:12px 14px; font-family:var(--font-ui); color:var(--ink); font-size:16px; }
+    .reading-section { padding:14px 0 16px; border-bottom:1px solid var(--gold-line); }
+    .reading-section:first-child { padding-top:0; }
+    .reading-section:last-child { padding-bottom:0; border-bottom:0; }
+    .reading-section-tools { display:flex; justify-content:flex-end; margin-bottom:6px; }
+    .share-section-btn { display:inline-flex; align-items:center; gap:5px; border:1px solid var(--gold-line); border-radius:99px; padding:5px 10px; background:var(--paper); color:var(--red); cursor:pointer; font:600 11px var(--font-ui); }
+    .reading-full-list { display:grid; gap:18px; }
+    .reading-full-card { background:var(--card); border:1px solid var(--gold-line); border-radius:14px; padding:clamp(16px,4vw,24px); box-sizing:border-box; min-width:0; }
+    .reading-full-card .prose { overflow-wrap:break-word; word-break:normal; }
+    .reading-card-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:12px; }
+    .reading-card-head h3 { margin:0; min-width:0; color:var(--red); font:800 clamp(18px,4vw,23px) var(--font-display); line-height:1.25; }
+    .back-to-top { position:fixed; right:max(16px,calc((100vw - 720px)/2 + 16px)); bottom:calc(72px + env(safe-area-inset-bottom)); z-index:1090; width:44px; height:44px; border-radius:50%; border:1px solid var(--gold-line); background:var(--red); color:#fff; box-shadow:0 4px 16px rgba(30,15,5,.28); cursor:pointer; font-size:21px; }
+    .reading-topic-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    @media (max-width:600px) {
+      .auth-modal-card { max-width:500px; padding:22px 18px; }
+      .reading-card-head { flex-direction:column; }
+      .reading-card-head .share-section-btn { align-self:flex-end; }
+      .reading-topic-grid { grid-template-columns:1fr; }
+    }
     /* Almanac card */
     .alm-card { background:var(--card); border:1px solid var(--gold-line); border-radius:var(--radius); padding:14px 16px; margin-bottom:14px; }
     .alm-badge { display:inline-flex; align-items:center; gap:5px; background:color-mix(in srgb,var(--red) 12%,var(--card)); border:1px solid color-mix(in srgb,var(--red) 30%,transparent); border-radius:99px; padding:3px 10px 3px 7px; font-size:11px; font-family:var(--font-ui); font-weight:700; color:var(--red); }
@@ -88,6 +114,13 @@
   <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js" crossorigin="anonymous"></script>
   <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://js.stripe.com/clover/stripe.js"></script>
+  <!-- Vendored locally so AI markdown is sanitized even when public CDNs are
+       slow or blocked; raw model output never reaches innerHTML unchanged. -->
+  <script src="/app/vendor/dompurify.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.0/firebase-app-check-compat.js"></script>
   <script>
     // PWA: register service worker
     if ('serviceWorker' in navigator) {
@@ -271,13 +304,168 @@
     { qId:"q_action",    order:8, title:"Hành động",     text:"Ba việc quan trọng nhất tôi nên ưu tiên trong thời gian tới là gì?" },
   ];
 
+  // English rollout — in progress, see SESSION_HANDOFF.md §43 for exact scope
+  // covered so far (nav, chart screen, reading screen, question titles) vs
+  // not yet (palace descriptions, onboarding forms, Phong Thủy/Kinh Dịch
+  // pages). AI-GENERATED reading text is already bilingual via the backend
+  // `lang` param — this dictionary only covers static UI chrome.
+  const PRESET_QUESTION_TITLES_EN = {
+    q_overview: "Overview", q_career: "Career", q_wealth: "Wealth", q_romance: "Romance",
+    q_fortune: "12-Month Outlook", q_growth: "Growth", q_relations: "Relationships", q_action: "Action Plan",
+  };
+  const T = {
+    vi: {
+      nav_iching: "☯ Kinh Dịch", nav_phongthuy: "🧭 Phong Thủy",
+      chart_kicker: "Lá Số Tử Vi Đẩu Số", chart_title: "Thiên Bàn Mệnh Số",
+      gender_female: "Nữ mệnh", gender_male: "Nam mệnh", hour_label: "Giờ",
+      soul: "Bản mệnh", five_elements: "Ngũ hành cục", palace_menh: "Cung Mệnh", palace_than: "Cung Thân",
+      twelve_palaces: "Mười Hai Cung", palace_badge_menh: "MỆNH", palace_badge_than: "THÂN",
+      palace_dialog_kicker: "MƯỜI HAI CUNG", palace_position: "Vị trí", palace_major_stars: "Chính tinh",
+      palace_no_major_star: "Không có chính tinh", palace_understood: "Đã hiểu", close: "Đóng",
+      reading_for_you: "Luận giải dành riêng cho bạn",
+      reading_intro_1: "Dựa trên", reading_intro_bold: "Chỉ Tay, Khuôn Mặt", reading_intro_2: "và",
+      reading_intro_bold2: "ngày, tháng, năm sinh", reading_intro_3: "của bạn, AI Tử Vi Đẩu Số trích xuất từng phân đoạn dưới đây.",
+      free_user_note_bold: "Dành cho người dùng miễn phí:", free_user_note: "Chọn 1 phần để xem đầy đủ chi tiết.",
+      upgrade_note_bold: "Nâng cấp gói tháng · $9.99:", upgrade_note: "10 hồ sơ Tử Vi đầy đủ + 4 lượt Phong Thủy mỗi tháng, kèm bản PDF.",
+      upgrade_button: "Nâng Cấp Gói Tháng · $9.99",
+      generating_previews: "Đang luận 8 phần từ lá số thật của bạn…",
+      preview_error: "Chưa tạo được bản xem trước. Chạm vào một phần để thử luận giải trực tiếp.",
+      unregistered_note: "Tài khoản chưa đăng ký chỉ chọn được 1 trong 8 phần sau cho đầy đủ chi tiết luận giải",
+      tomtat_badge: "Tóm tắt", free_badge: "✓ Miễn phí",
+      unlock_remaining: "Mở khóa 7 phần còn lại", upgrade_button_short: "Nâng Cấp Gói Tháng · $9.99",
+      download_pdf: "Tải xuống bản PDF", pdf_locked_note: "🔒 Xuất PDF chỉ có trong bản đầy đủ.",
+      explore_web: "🔭 Khám phá chi tiết trên Web", other_sections: "Xem các phần luận giải khác",
+      full_reading_title: "Mở trọn bộ luận giải", bundle_desc: "10 hồ sơ Tử Vi đầy đủ + 4 lượt Phong Thủy mỗi tháng",
+      view_details: "Xem Chi Tiết →", continue_checkout: "Tiếp tục đến checkout · $9.99/tháng",
+      checkout_note: "Đăng nhập, mã giảm giá và phương thức thanh toán nằm ở bước checkout tiếp theo.",
+      back_to_chart: "← Quay lại lá số",
+      paid_index_note: "Chọn một phần để đọc riêng, hoặc chọn mục 9 để xem toàn bộ luận giải.",
+      view_all_reading: "Xem Toàn Bộ Luận Giải",
+    },
+    en: {
+      nav_iching: "☯ I Ching", nav_phongthuy: "🧭 Feng Shui",
+      chart_kicker: "Zi Wei Dou Shu Chart", chart_title: "Purple Star Destiny Map",
+      gender_female: "Female", gender_male: "Male", hour_label: "Hour",
+      soul: "Life Star", five_elements: "Five-Element Class", palace_menh: "Life Palace", palace_than: "Body Palace",
+      twelve_palaces: "The Twelve Palaces", palace_badge_menh: "LIFE", palace_badge_than: "BODY",
+      palace_dialog_kicker: "TWELVE PALACES", palace_position: "Position", palace_major_stars: "Major stars",
+      palace_no_major_star: "No major star", palace_understood: "Got it", close: "Close",
+      reading_for_you: "A reading made just for you",
+      reading_intro_1: "Based on your", reading_intro_bold: "palm, face", reading_intro_2: "and",
+      reading_intro_bold2: "date of birth", reading_intro_3: ", AI extracts each section below from your real chart.",
+      free_user_note_bold: "For free users:", free_user_note: "Pick 1 section to read in full detail.",
+      upgrade_note_bold: "Upgrade — $9.99/month:", upgrade_note: "10 complete Zi Wei profiles + 4 Feng Shui analyses a month, plus PDF export.",
+      upgrade_button: "Upgrade — $9.99/month",
+      generating_previews: "Reading all 8 sections from your real chart…",
+      preview_error: "Couldn't prepare the preview yet. Tap a section to try a direct reading.",
+      unregistered_note: "Unregistered accounts may pick 1 of the 8 sections below for the full detailed reading",
+      tomtat_badge: "Summary", free_badge: "✓ Free",
+      unlock_remaining: "Unlock the remaining 7 sections", upgrade_button_short: "Upgrade — $9.99/month",
+      download_pdf: "Download PDF", pdf_locked_note: "🔒 PDF export is available on the full plan only.",
+      explore_web: "🔭 Explore in detail on the web", other_sections: "View other sections",
+      full_reading_title: "Unlock the full reading", bundle_desc: "10 complete Zi Wei profiles + 4 Feng Shui analyses a month",
+      view_details: "View details →", continue_checkout: "Continue to checkout · $9.99/mo",
+      checkout_note: "Sign-in, discount codes, and payment method are on the next checkout step.",
+      back_to_chart: "← Back to chart",
+      paid_index_note: "Choose one topic to read it alone, or choose item 9 for the complete reading.",
+      view_all_reading: "View Complete Reading",
+    },
+  };
+  function tt(lang, key) { return (T[lang] && T[lang][key]) || T.vi[key] || key; }
+
+  // Single sanitized renderer for AI markdown — used identically for the
+  // on-screen reading and the native print/PDF view, so none
+  // of them can drift out of sync on what's considered "safe". marked.parse()
+  // alone passes raw inline HTML straight through (a `<script>` or
+  // `<img onerror=...>` in the AI's own output would run as-is); DOMPurify
+  // strips everything down to an explicit small allowlist afterward. If
+  // DOMPurify fails to load, fail CLOSED to plain escaped text rather than
+  // ever handing raw AI output to innerHTML/dangerouslySetInnerHTML.
+  const SAFE_MD_TAGS = ['p','br','h1','h2','h3','h4','strong','em','b','i','ul','ol','li','blockquote','hr','a','code','pre'];
+  function renderSafeMarkdown(md) {
+    const raw = (window.marked && marked.parse) ? marked.parse(String(md || "")) : String(md || "");
+    if (!window.DOMPurify) {
+      const div = document.createElement('div');
+      div.textContent = String(md || "");
+      return div.innerHTML;
+    }
+    return DOMPurify.sanitize(raw, {
+      ALLOWED_TAGS: SAFE_MD_TAGS,
+      ALLOWED_ATTR: ['href'],
+      ALLOWED_URI_REGEXP: /^(?:https?:|mailto:)/i,
+      ALLOW_DATA_ATTR: false,
+    });
+  }
+
+  const READING_PREVIEW_SECTIONS = {
+    q_career: ["Năng lực nghề nghiệp nổi bật", "Môi trường làm việc phù hợp", "Cơ hội thăng tiến", "Điểm cần tránh", "Hướng phát triển sắp tới"],
+    q_wealth: ["Nền tảng tài lộc", "Khả năng tạo thu nhập", "Cách giữ và tích lũy tiền", "Rủi ro tài chính", "Thời điểm đáng chú ý"],
+    q_romance: ["Khí chất trong tình cảm", "Mẫu người phù hợp", "Cơ hội gặp gỡ và gắn kết", "Thử thách trong quan hệ", "Xu hướng hôn nhân"],
+    q_fortune: ["Tổng vận 12 tháng", "Cơ hội nổi bật", "Giai đoạn cần thận trọng", "Công việc và tài chính", "Tình cảm và sức khỏe"],
+    q_growth: ["Nút thắt hiện tại", "Thói quen đang cản trở", "Năng lực chưa khai mở", "Điều cần thay đổi", "Lộ trình phát triển"],
+    q_relations: ["Quan hệ gia đình", "Bạn bè và cộng sự", "Cách giao tiếp", "Ranh giới cần thiết", "Người hỗ trợ và quý nhân"],
+    q_action: ["Ưu tiên thứ nhất", "Ưu tiên thứ hai", "Ưu tiên thứ ba", "Việc nên tạm hoãn", "Dấu hiệu để điều chỉnh"],
+  };
+  const PALACE_INFO = {
+    "Mệnh":"Cung Mệnh nói về khí chất cốt lõi, tính cách, năng lực bẩm sinh và cách bạn thể hiện bản thân trong cuộc sống.",
+    "Phụ Mẫu":"Cung Phụ Mẫu phản ánh mối liên hệ với cha mẹ, nền tảng gia đình, sự nâng đỡ và những ảnh hưởng từ thế hệ trước.",
+    "Phúc Đức":"Cung Phúc Đức nói về phúc khí dòng họ, đời sống tinh thần, khả năng hưởng an và nền tảng giúp bạn vượt qua biến động.",
+    "Điền Trạch":"Cung Điền Trạch liên quan đến nhà cửa, đất đai, môi trường sống, khả năng tích lũy bất động sản và sự ổn định gia cư.",
+    "Quan Lộc":"Cung Quan Lộc thể hiện con đường sự nghiệp, năng lực làm việc, vị thế xã hội và kiểu công việc giúp bạn phát huy tốt nhất.",
+    "Nô Bộc":"Cung Nô Bộc phản ánh bạn bè, đồng nghiệp, cộng sự, cấp dưới và chất lượng những mối quan hệ hỗ trợ ngoài gia đình.",
+    "Thiên Di":"Cung Thiên Di nói về cơ hội khi bước ra bên ngoài, đi xa, thay đổi môi trường và cách xã hội nhìn nhận bạn.",
+    "Tật Ách":"Cung Tật Ách phản ánh khuynh hướng sức khỏe, áp lực nội tâm, điểm dễ mất cân bằng và cách chăm sóc bản thân phù hợp.",
+    "Tài Bạch":"Cung Tài Bạch nói về khả năng kiếm tiền, cách quản lý tài chính, nguồn thu thuận lợi và những rủi ro hao tài cần lưu ý.",
+    "Tử Tức":"Cung Tử Tức liên quan đến con cái, duyên nuôi dạy, khả năng sáng tạo và những thành quả bạn để lại cho tương lai.",
+    "Phu Thê":"Cung Phu Thê phản ánh tình yêu, hôn nhân, mẫu người đồng hành và cách hai người xây dựng một quan hệ bền vững.",
+    "Huynh Đệ":"Cung Huynh Đệ nói về anh chị em, người thân ngang hàng, mức độ gắn kết và sự hỗ trợ lẫn nhau trong gia đình.",
+  };
+  const PALACE_VI_NAMES = {
+    "命":"Mệnh", "命宫":"Mệnh", "父母":"Phụ Mẫu", "父母宫":"Phụ Mẫu",
+    "福德":"Phúc Đức", "福德宫":"Phúc Đức", "田宅":"Điền Trạch", "田宅宫":"Điền Trạch",
+    "官禄":"Quan Lộc", "官禄宫":"Quan Lộc", "事业":"Quan Lộc", "事业宫":"Quan Lộc",
+    "仆役":"Nô Bộc", "仆役宫":"Nô Bộc", "交友":"Nô Bộc", "交友宫":"Nô Bộc",
+    "迁移":"Thiên Di", "迁移宫":"Thiên Di", "疾厄":"Tật Ách", "疾厄宫":"Tật Ách",
+    "财帛":"Tài Bạch", "财帛宫":"Tài Bạch", "子女":"Tử Tức", "子女宫":"Tử Tức",
+    "夫妻":"Phu Thê", "夫妻宫":"Phu Thê", "夫妇":"Phu Thê", "夫妇宫":"Phu Thê",
+    "兄弟":"Huynh Đệ", "兄弟宫":"Huynh Đệ",
+  };
+  function palaceViName(name) {
+    const raw = String(name || "").trim();
+    return PALACE_VI_NAMES[raw] || PALACE_VI_NAMES[raw.replace(/宫$/u, "")] || raw.replace(/宫$/u, "") || "Cung";
+  }
+
+  function previewSectionsFor(question) {
+    const titles = READING_PREVIEW_SECTIONS[question?.qId] || ["Tổng quan", "Điểm nổi bật", "Cơ hội", "Thử thách", "Hướng hành động"];
+    return titles.map((title, index) => ({
+      title,
+      text: index === 0
+        ? `Lá số cho thấy phần ${title.toLowerCase()} có những nét riêng cần được đối chiếu giữa Mệnh, Thân và các cung liên quan.`
+        : `Phần luận giải đầy đủ sẽ phân tích ${title.toLowerCase()} dựa trên các sao, ngũ hành và thông tin sinh của bạn.`,
+    }));
+  }
+
   const PROFILE_ID = "current";
+
+  // App Check token for our own API calls. The compat SDK only auto-attaches
+  // tokens to Firebase services, so custom endpoints get it via this header.
+  // Fail-open: App Check not activated (no site key served) or reCAPTCHA
+  // hiccups must never block the request — the server decides enforcement.
+  async function appCheckHeaders() {
+    try {
+      if (window.__appCheckActive && firebase.appCheck) {
+        const t = await firebase.appCheck().getToken(false);
+        if (t && t.token) return { "X-Firebase-AppCheck": t.token };
+      }
+    } catch (_) {}
+    return {};
+  }
 
   async function apiJson(path, body, opts = {}) {
     const res = await fetch(path, {
       method: opts.method || "POST",
       credentials: "include",
-      headers: { "Content-Type":"application/json", ...(opts.headers || {}) },
+      headers: { "Content-Type":"application/json", ...(await appCheckHeaders()), ...(opts.headers || {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const json = await res.json().catch(() => ({}));
@@ -323,11 +511,12 @@
       PROMO_USER_LIMIT_EXCEEDED: "Bạn đã dùng quá giới hạn của mã này.",
       PROMO_EXPIRED: "Mã ưu đãi đã hết hạn.",
       PROMO_NOT_YET_VALID: "Mã ưu đãi chưa tới thời điểm hiệu lực.",
+      EMAIL_VERIFICATION_REQUIRED: "Cần đăng ký và xác thực email trước khi thanh toán qua chuyển khoản QR.",
     };
     return map[code] || code;
   }
 
-  Object.assign(window, { I, Seal, Corners, Flourish, Steps, CANH, PALACE_HAN, LOADING_MSGS, pad, PRESET_QUESTIONS, PROFILE_ID, apiJson, explainApiError });
+  Object.assign(window, { I, Seal, Corners, Flourish, Steps, CANH, PALACE_HAN, PALACE_INFO, palaceViName, LOADING_MSGS, pad, PRESET_QUESTIONS, previewSectionsFor, PROFILE_ID, apiJson, explainApiError });
   </script>
 
   <!-- ============ SCREENS: scan + info ============ -->
@@ -369,7 +558,7 @@
     );
   }
 
-  function ScanScreen({ step, kind, title, han, captions, onNext, onCapture, isDev, onDevSkip }) {
+  function ScanScreen({ step, kind, title, han, captions, onNext, onCapture, autoStart, isDev, onDevSkip }) {
     const [phase, setPhase] = useState("idle");
     const [cap, setCap] = useState(0);
     const [camError, setCamError] = useState("");
@@ -382,11 +571,15 @@
       timers.current.forEach(clearTimeout);
     }, []);
 
+    useEffect(() => { if (autoStart) startCam(); }, []);
+
     async function startCam() {
       setCamError("");
+      setPhase("starting");
       // iOS fallback: use file input if getUserMedia unavailable
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        triggerFileInput(); return;
+        setCamError("Thiết bị không hỗ trợ mở camera trực tiếp. Hãy chọn ảnh từ máy.");
+        setPhase("error"); return;
       }
       try {
         const facingMode = kind === "hand" ? "environment" : "user";
@@ -404,6 +597,22 @@
       }
     }
 
+    async function processCaptured(imageData) {
+      setPhase("scanning"); setCap(0); setCamError("");
+      let idx = 0;
+      const ci = setInterval(() => { idx = (idx+1) % captions.length; setCap(idx); }, 1100);
+      try {
+        await onCapture(imageData);
+        clearInterval(ci);
+        setPhase("done");
+        timers.current.push(setTimeout(onNext, 650));
+      } catch (error) {
+        clearInterval(ci);
+        setCamError(error.message || "AI chưa phân tích được ảnh. Vui lòng chụp lại rõ hơn.");
+        setPhase("error");
+      }
+    }
+
     function triggerFileInput() {
       const input = document.createElement("input");
       input.type = "file";
@@ -416,37 +625,37 @@
         const img = new Image();
         img.onload = () => {
           const c = document.createElement("canvas");
-          c.width = img.width; c.height = img.height;
-          c.getContext("2d").drawImage(img, 0, 0);
+          // 1024px is plenty: OpenAI rescales the short side to 768 before
+          // tiling anyway, so anything bigger only slows the upload on 4G.
+          const scale = Math.min(1, 1024 / Math.max(img.width, img.height));
+          c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
           c.toBlob(blob => {
             const reader = new FileReader();
             reader.onload = ev => {
-              // Directly process the captured image
-              if (typeof onCapture === "function") onCapture(ev.target.result);
+              processCaptured(ev.target.result);
             };
             reader.readAsDataURL(blob);
-          }, "image/jpeg", 0.92);
+          }, "image/jpeg", 0.85);
         };
         img.src = url;
       };
       input.click();
     }
 
-    function captureAndScan() {
+    async function captureAndScan() {
       const v = videoRef.current;
       let b64 = "";
       if (v && v.videoWidth) {
         const c = document.createElement("canvas");
-        c.width = v.videoWidth; c.height = v.videoHeight;
-        c.getContext("2d").drawImage(v, 0, 0);
-        b64 = c.toDataURL("image/jpeg", 0.9).split(",")[1];
+        // Same 1024px bound as the file-picker path — see triggerFileInput.
+        const scale = Math.min(1, 1024 / Math.max(v.videoWidth, v.videoHeight));
+        c.width = Math.round(v.videoWidth * scale); c.height = Math.round(v.videoHeight * scale);
+        c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+        b64 = c.toDataURL("image/jpeg", 0.85);
       }
-      if (onCapture) onCapture(b64);
       if (streamRef.current) streamRef.current.getTracks().forEach(t => t.stop());
-      setPhase("scanning"); setCap(0);
-      let idx = 0;
-      const ci = setInterval(() => { idx = (idx+1) % captions.length; setCap(idx); }, 1100);
-      timers.current.push(setTimeout(() => { clearInterval(ci); setPhase("done"); }, 3300));
+      await processCaptured(b64);
     }
 
     return (
@@ -475,13 +684,13 @@
             {(phase==="live"||phase==="scanning") && (kind==="hand" ? <PalmOverlay/> : <FaceOverlay/>)}
             <div className={"guide "+kind} />
             <div className="vp-vignette" />
-            {phase==="idle" && (
+            {(phase==="idle" || phase==="starting") && (
               <div style={{ position:"absolute", inset:0, display:"flex", flexDirection:"column",
                             alignItems:"center", justifyContent:"center", gap:12, color:"var(--gold-soft)" }}>
                 {kind==="hand" ? <I.palm s={46}/> : <I.face s={46}/>}
                 <span style={{ fontFamily:"var(--font-ui)", fontSize:12, letterSpacing:".14em",
                                textTransform:"uppercase", opacity:.85 }}>
-                  {kind==="hand" ? "Đặt bàn tay vào khung" : "Đưa khuôn mặt vào khung"}
+                  {phase==="starting" ? "Đang mở camera…" : (kind==="hand" ? "Đặt bàn tay vào khung" : "Đưa khuôn mặt vào khung")}
                 </span>
               </div>
             )}
@@ -513,19 +722,28 @@
             )}
           </div>
         </div>
-        {phase==="idle" && <button className="btn btn-ghost" onClick={startCam}><I.camera s={18}/> Bật máy ảnh</button>}
+        {phase==="idle" && !autoStart && <button className="btn btn-ghost" onClick={startCam}><I.camera s={18}/> Bật máy ảnh</button>}
         {phase==="error" && (
           <div style={{display:"flex",flexDirection:"column",gap:10,width:"100%"}}>
             <button className="btn btn-gold" onClick={triggerFileInput}>📁 Chọn ảnh từ máy</button>
-            <button className="btn btn-ghost" onClick={() => { setCamError(""); setPhase("idle"); }}><I.camera s={18}/> Thử lại camera</button>
+            <button className="btn btn-ghost" onClick={() => { setCamError(""); startCam(); }}><I.camera s={18}/> Thử lại camera</button>
           </div>
         )}
         {phase==="live" && <button className="btn btn-primary" onClick={captureAndScan}><I.camera s={18}/> Chụp &amp; Truy Quét</button>}
         {phase==="scanning" && <button className="btn btn-primary" disabled>Đang phân tích…</button>}
-        {phase==="done" && (
-          <button className="btn btn-primary" onClick={onNext}>
-            {step===1 ? "Tiếp tục — Quét khuôn mặt" : "Nhập ngày sinh để lập lá số"} <I.arrow s={18}/>
-          </button>
+        {phase==="done" && <button className="btn btn-primary" disabled>Hoàn tất · Đang chuyển bước…</button>}
+        {kind==="hand" && (
+          <div className="card-cream" style={{ marginTop:14, padding:"12px 14px", borderLeft:"3px solid #2d7c1d" }}>
+            <div style={{ display:"flex", alignItems:"flex-start", gap:9 }}>
+              <span style={{ fontSize:18, lineHeight:1 }}>🔒</span>
+              <div>
+                <div style={{ fontFamily:"var(--font-display)", fontWeight:800, color:"#2d6f22", fontSize:13, marginBottom:4 }}>Ảnh của bạn được bảo vệ như thế nào?</div>
+                <p className="note" style={{ margin:0, fontSize:11, lineHeight:1.6 }}>
+                  Ảnh chỉ được truyền qua kết nối bảo mật để AI phân tích trong phiên hiện tại. App không lưu ảnh gốc hoặc Base64 vào Firestore hay Storage; chỉ lưu vector đặc trưng và bản tóm tắt cần thiết cho luận giải. Dữ liệu ảnh trong bộ nhớ được tự động xóa ngay sau khi AI trả kết quả.
+                </p>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     );
@@ -585,6 +803,7 @@
             onClick={() => onSave({ d:days[dd], m:months[m], y:years[y] })}>
             Xác nhận
           </button>
+          <button type="button" className="btn btn-ghost" style={{ marginTop:9 }} onClick={onClose}>Hủy / Đóng</button>
         </div>
       </div>
     );
@@ -611,6 +830,51 @@
               </button>
             ))}
           </div>
+          <button type="button" className="btn btn-ghost" style={{ marginTop:12 }} onClick={onClose}>Hủy / Đóng</button>
+        </div>
+      </div>
+    );
+  }
+
+  function ProfileWizard({ initialValue, onCancel, onSubmit, loading }) {
+    const initial = initialValue || { date:null, hour:null, gender:null };
+    const nowYear = new Date().getFullYear();
+    const [draft, setDraft] = useState({
+      date: initial.date || { d:15, m:5, y:1990 },
+      hour: initial.hour,
+      gender: initial.gender,
+    });
+    const daysInMonth = new Date(draft.date.y, draft.date.m, 0).getDate();
+    const setDatePart = (key, raw) => setDraft(current => {
+      const nextDate = { ...current.date, [key]: Number(raw) };
+      nextDate.d = Math.min(nextDate.d, new Date(nextDate.y, nextDate.m, 0).getDate());
+      return { ...current, date:nextDate };
+    });
+    const ready = draft.date && draft.hour != null && draft.gender;
+    return (
+      <div className="modal-overlay" onClick={onCancel}>
+        <div className="modal-sheet profile-modal-sheet" onClick={event=>event.stopPropagation()}>
+          <div className="modal-grip" />
+          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:12, marginBottom:14 }}>
+            <div><span className="kicker">Hồ Sơ Tử Vi</span><h2 className="display" style={{ fontSize:22, marginTop:5 }}>Thêm hồ sơ mới</h2></div>
+            <button type="button" className="btn btn-ghost btn-sm" style={{ width:"auto" }} onClick={onCancel}>Hủy / Đóng</button>
+          </div>
+          <label className="field-label">Ngày sinh (dương lịch)</label>
+          <div className="profile-date-grid" style={{ marginBottom:16 }}>
+            <select aria-label="Ngày" value={draft.date.d} onChange={e=>setDatePart('d',e.target.value)}>{Array.from({length:daysInMonth},(_,i)=><option key={i+1} value={i+1}>Ngày {i+1}</option>)}</select>
+            <select aria-label="Tháng" value={draft.date.m} onChange={e=>setDatePart('m',e.target.value)}>{Array.from({length:12},(_,i)=><option key={i+1} value={i+1}>Tháng {i+1}</option>)}</select>
+            <select aria-label="Năm" value={draft.date.y} onChange={e=>setDatePart('y',e.target.value)}>{Array.from({length:nowYear-1929},(_,i)=>nowYear-i).map(year=><option key={year} value={year}>{year}</option>)}</select>
+          </div>
+          <label className="field-label">Giờ sinh</label>
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:7, marginBottom:16 }}>
+            {CANH.map((canh,index)=><button type="button" key={index} className={'gender-opt '+(draft.hour===index?'sel':'')} style={{ padding:"9px 4px", flexDirection:"column", gap:1 }} onClick={()=>setDraft(current=>({...current,hour:index}))}><strong>{canh[0]}</strong><small>{canh[1]}h</small></button>)}
+          </div>
+          <label className="field-label">Giới tính</label>
+          <div className="gender-grid" style={{ marginBottom:18 }}>
+            <button type="button" className={'gender-opt '+(draft.gender==='male'?'sel':'')} onClick={()=>setDraft(current=>({...current,gender:'male'}))}><span className="g-ico"><I.male s={18}/></span> Nam</button>
+            <button type="button" className={'gender-opt '+(draft.gender==='female'?'sel':'')} onClick={()=>setDraft(current=>({...current,gender:'female'}))}><span className="g-ico"><I.female s={18}/></span> Nữ</button>
+          </div>
+          <button className="btn btn-primary" disabled={!ready || loading} onClick={()=>onSubmit(draft)}>{loading ? 'Đang lập lá số…' : 'Tạo Hồ Sơ Tử Vi'}</button>
         </div>
       </div>
     );
@@ -674,7 +938,7 @@
     );
   }
 
-  Object.assign(window, { ScanScreen, InfoScreen, PalmOverlay, FaceOverlay, DateModal, HourModal });
+  Object.assign(window, { ScanScreen, InfoScreen, ProfileWizard, PalmOverlay, FaceOverlay, DateModal, HourModal });
   </script>
 
   <!-- ============ SCREENS2: home, chart, reading, loader ============ -->
@@ -783,19 +1047,19 @@
 
         {/* PWA Install Banner — Android */}
         {installMode === 'android' && (
-          <div style={{ marginTop:14, background:'color-mix(in srgb,var(--gold) 10%,var(--card))', border:'1px solid var(--gold-line)', borderRadius:12, padding:'11px 14px', display:'flex', alignItems:'center', gap:12 }}>
+          <div style={{ marginTop:14, background:'color-mix(in srgb,var(--gold) 10%,var(--card))', border:'1px solid var(--gold-line)', borderRadius:12, padding:'12px 14px', display:'flex', alignItems:'center', flexWrap:'wrap', gap:'10px 12px', width:'100%', boxSizing:'border-box' }}>
             <span style={{ fontSize:26, lineHeight:1 }}>📲</span>
             <div style={{ flex:1, minWidth:0 }}>
               <div style={{ fontFamily:'var(--font-ui)', fontWeight:700, fontSize:13, color:'var(--ink)', marginBottom:2 }}>Thêm vào màn hình chính</div>
               <div className="note" style={{ fontSize:11 }}>Dùng nhanh hơn — không cần mở trình duyệt</div>
             </div>
-            <button className="btn btn-gold btn-sm" style={{ padding:'6px 14px', whiteSpace:'nowrap' }} onClick={handleInstallAndroid}>Cài đặt</button>
+            <button className="btn btn-gold btn-sm" style={{ padding:'6px 14px', whiteSpace:'nowrap', width:'auto', marginLeft:'auto', flex:'0 0 auto' }} onClick={handleInstallAndroid}>Cài đặt</button>
           </div>
         )}
 
         {/* PWA Install Banner — iOS */}
         {installMode === 'ios' && !iosTipDismissed && (
-          <div style={{ marginTop:14, background:'color-mix(in srgb,var(--gold) 10%,var(--card))', border:'1px solid var(--gold-line)', borderRadius:12, padding:'12px 14px', position:'relative' }}>
+          <div style={{ marginTop:14, background:'color-mix(in srgb,var(--gold) 10%,var(--card))', border:'1px solid var(--gold-line)', borderRadius:12, padding:'12px 38px 12px 14px', position:'relative', width:'100%', boxSizing:'border-box', overflow:'hidden' }}>
             <button onClick={() => setIosTipDismissed(true)}
               style={{ position:'absolute', top:8, right:10, background:'none', border:'none', color:'var(--ink-soft)', fontSize:18, cursor:'pointer', lineHeight:1, padding:'2px 4px' }}>×</button>
             <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:8 }}>
@@ -821,32 +1085,64 @@
     );
   }
 
-  function ChartScreen({ birth, ziweiData, onQuestion }) {
-    if (!ziweiData) return null;
+  function ChartScreen({ birth, ziweiData, profileId, profiles = [], onSelectProfile, onNewProfile, onQuestion, onFullReading, onUpgrade, claimedFreeQId, isPaid = false, lang = "vi" }) {
+    const [aiPreviews, setAiPreviews] = useState2(null);
+    const [previewError, setPreviewError] = useState2("");
+    const [selectedPalace, setSelectedPalace] = useState2(null);
     const { summary, rawAstrolabe } = ziweiData;
     const palaces = rawAstrolabe?.palaces || [];
     const dob = birth.date ? `${pad(birth.date.d)}/${pad(birth.date.m)}/${birth.date.y}` : "—";
     const menhStars = (summary.menh?.majorStars||[]).map(s=>s.name).join(", ") || "—";
     const thanStars = (summary.than?.majorStars||[]).map(s=>s.name).join(", ") || "—";
+    const resultPreviews = {
+      q_overview: `Mệnh ${summary.soul || "của bạn"} kết hợp ${summary.fiveElementsClass || "Ngũ Hành Cục"} cho thấy một cá tính có cả thế mạnh rõ rệt lẫn những điểm cần cân bằng. Bản đầy đủ sẽ đối chiếu thêm Cung Mệnh, Cung Thân và các chính tinh.`,
+      q_career: `Các sao tại Mệnh và Thân gợi ý cách bạn phát huy năng lực, lựa chọn môi trường làm việc và xây dựng vị thế. Phần chi tiết sẽ luận nghề phù hợp, nhịp thăng tiến và những giai đoạn nên chủ động đổi hướng.`,
+      q_wealth: `Thế Mệnh–Thân cho thấy tài lộc cần được xem qua cả khả năng tạo thu nhập và cách giữ tiền. Luận giải đầy đủ sẽ phân tích nguồn tài chính thuận lợi, rủi ro hao tài và thời điểm nên tích lũy.`,
+      q_romance: `Khí chất của ${summary.soul || "bản mệnh"} ảnh hưởng trực tiếp đến cách bạn trao nhận tình cảm và chọn người đồng hành. Bản đầy đủ sẽ làm rõ duyên gặp gỡ, nhu cầu gắn kết và thử thách trong hôn nhân.`,
+      q_fortune: `Vận trình sắp tới có những nhịp thuận–nghịch cần đọc cùng bản mệnh và Ngũ Hành Cục. Phần chi tiết sẽ chia theo từng giai đoạn, chỉ ra cơ hội đáng nắm bắt và thời điểm nên thận trọng.`,
+      q_growth: `Lá số gợi ra một số năng lực chưa được dùng hết và những thói quen dễ làm chậm bước tiến. Bản đầy đủ sẽ xác định nút thắt chính, cách điều chỉnh và lộ trình phát triển phù hợp với bạn.`,
+      q_relations: `Cách bạn kết nối với gia đình, bạn bè và cộng sự chịu ảnh hưởng từ khí chất Mệnh–Thân. Luận giải đầy đủ sẽ chỉ ra kiểu giao tiếp thuận lợi, ranh giới cần giữ và dấu hiệu của quý nhân.`,
+      q_action: `Từ cấu trúc lá số hiện tại có thể sắp xếp các ưu tiên theo mức tác động thay vì làm mọi việc cùng lúc. Bản đầy đủ sẽ đưa ra ba hành động cụ thể, việc nên tạm hoãn và dấu hiệu để điều chỉnh.`,
+    };
+    useEffect2(() => {
+      let active = true;
+      setAiPreviews(null); setPreviewError("");
+      apiJson(`/api/profiles/${profileId}/previews`, { lang }).then(json => {
+        if (active) setAiPreviews(json.previews);
+      }).catch(() => { if (active) setPreviewError(tt(lang, "preview_error")); });
+      return () => { active = false; };
+    }, [profileId]);
     return (
       <div className="scene">
+        <div className="card-cream" style={{ display:"flex", alignItems:"center", gap:10, padding:10, marginBottom:14, flexWrap:"wrap" }}>
+          <label htmlFor="profile-switcher" style={{ fontSize:11, fontWeight:800, color:"var(--red)", whiteSpace:"nowrap" }}>
+            {lang === "en" ? "ZI WEI PROFILES" : "HỒ SƠ TỬ VI"}
+          </label>
+          <select id="profile-switcher" value={profileId} onChange={e => onSelectProfile?.(e.target.value)}
+            style={{ flex:"1 1 180px", minWidth:0, maxWidth:"100%", padding:"8px 10px", borderRadius:8, border:"1px solid var(--gold-line)", background:"var(--paper)", color:"var(--ink)", fontFamily:"var(--font-ui)" }}>
+            {!profiles.some(p => p.profileId === PROFILE_ID) && <option value={PROFILE_ID}>{lang === "en" ? "Original profile" : "Hồ Sơ Tử Vi chính"}</option>}
+            {profiles.map((p, index) => <option key={p.profileId} value={p.profileId}>{p.displayName || p.fullName || `${lang === "en" ? "Profile" : "Hồ Sơ Tử Vi"} ${index + 1}`}</option>)}
+          </select>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onNewProfile}
+            style={{ width:"auto", flex:"0 0 auto", padding:"8px 11px" }}>＋ {lang === "en" ? "New" : "Thêm hồ sơ"}</button>
+        </div>
         <div style={{ textAlign:"center", marginBottom:16 }}>
-          <span className="kicker" style={{ justifyContent:"center" }}>Lá Số Tử Vi Đẩu Số</span>
-          <h2 className="display" style={{ fontSize:26, margin:"8px 0 2px" }}>Thiên Bàn Mệnh Số</h2>
-          <p className="note">{birth.gender==="female"?"Nữ mệnh":"Nam mệnh"} · {dob} · Giờ {birth.hour!=null?CANH[birth.hour][0]:"—"}</p>
+          <span className="kicker" style={{ justifyContent:"center" }}>{tt(lang,"chart_kicker")}</span>
+          <h2 className="display" style={{ fontSize:26, margin:"8px 0 2px" }}>{tt(lang,"chart_title")}</h2>
+          <p className="note">{birth.gender==="female"?tt(lang,"gender_female"):tt(lang,"gender_male")} · {dob} · {tt(lang,"hour_label")} {birth.hour!=null?CANH[birth.hour][0]:"—"}</p>
         </div>
 
         <div className="card-cream framed" style={{ padding:16, marginBottom:14 }}>
           <div className="summary-grid">
-            <div className="summary-stat"><div className="lbl">Bản mệnh</div><div className="val">{summary.soul||"—"}</div></div>
-            <div className="summary-stat"><div className="lbl">Ngũ hành cục</div><div className="val">{summary.fiveElementsClass||"—"}</div></div>
+            <div className="summary-stat"><div className="lbl">{tt(lang,"soul")}</div><div className="val">{summary.soul||"—"}</div></div>
+            <div className="summary-stat"><div className="lbl">{tt(lang,"five_elements")}</div><div className="val">{summary.fiveElementsClass||"—"}</div></div>
           </div>
           <div className="hairline" style={{ margin:"14px 0" }} />
           <div style={{ display:"flex", gap:14, flexWrap:"wrap" }}>
             <div style={{ display:"flex", alignItems:"center", gap:8 }}>
               <Seal han="命" />
               <div>
-                <div style={{ fontSize:10, color:"var(--ink-soft)", textTransform:"uppercase", letterSpacing:".1em" }}>Cung Mệnh</div>
+                <div style={{ fontSize:10, color:"var(--ink-soft)", textTransform:"uppercase", letterSpacing:".1em" }}>{tt(lang,"palace_menh")}</div>
                 <div style={{ fontFamily:"var(--font-display)", fontWeight:700, color:"var(--red)", fontSize:13 }}>
                   {summary.menh?.name||"—"} · {menhStars}
                 </div>
@@ -855,7 +1151,7 @@
             <div style={{ display:"flex", alignItems:"center", gap:8 }}>
               <Seal han="身" red />
               <div>
-                <div style={{ fontSize:10, color:"var(--ink-soft)", textTransform:"uppercase", letterSpacing:".1em" }}>Cung Thân</div>
+                <div style={{ fontSize:10, color:"var(--ink-soft)", textTransform:"uppercase", letterSpacing:".1em" }}>{tt(lang,"palace_than")}</div>
                 <div style={{ fontFamily:"var(--font-display)", fontWeight:700, color:"var(--red)", fontSize:13 }}>
                   {summary.than?.name||"—"} · {thanStars}
                 </div>
@@ -864,7 +1160,7 @@
           </div>
         </div>
 
-        <p className="field-label" style={{ marginBottom:8 }}>Mười Hai Cung</p>
+        <p className="field-label" style={{ marginBottom:8 }}>{tt(lang,"twelve_palaces")}</p>
         <div className="laso">
           <div className="laso-center">
             <Seal han="紫" lg />
@@ -873,17 +1169,22 @@
           </div>
           {palaces.map((p, i) => {
             const role = p.isOriginalPalace ? "menh" : p.isBodyPalace ? "than" : "";
-            const han = PALACE_HAN[p.name] || "宮";
+            const viName = palaceViName(p.name);
+            const han = PALACE_HAN[viName] || "宮";
             const stars = p.majorStars || [];
             return (
-              <div key={i} className={"cung " + role}>
-                {role==="menh" && <span className="cung-badge menh">MỆNH</span>}
-                {role==="than" && <span className="cung-badge than">THÂN</span>}
+              <div key={i} className={"cung " + role} role="button" tabIndex="0"
+                aria-label={`Xem giải thích Cung ${viName}`}
+                onClick={() => setSelectedPalace({...p, viName})}
+                onKeyDown={e => (e.key === "Enter" || e.key === " ") && setSelectedPalace({...p, viName})}
+                style={{ cursor:"pointer" }}>
+                {role==="menh" && <span className="cung-badge menh">{tt(lang,"palace_badge_menh")}</span>}
+                {role==="than" && <span className="cung-badge than">{tt(lang,"palace_badge_than")}</span>}
                 <div className="cung-top">
                   <Seal han={han} />
                   <span className="cung-branch">{p.earthlyBranch}</span>
                 </div>
-                <div className="cung-name" style={{ marginTop:4 }}>{p.name}</div>
+                <div className="cung-name" style={{ marginTop:4 }}>{viName}</div>
                 <div className="cung-stars">
                   {stars.slice(0,2).map((s,j)=>(
                     <span key={j} className="cung-star major">{s.name}</span>
@@ -894,32 +1195,95 @@
           })}
         </div>
 
+        {selectedPalace && (
+          <div role="dialog" aria-modal="true" onClick={() => setSelectedPalace(null)}
+            style={{ position:"fixed", inset:0, zIndex:9999, background:"rgba(28,16,8,.68)", display:"flex", alignItems:"center", justifyContent:"center", padding:18 }}>
+            <div className="card-cream" onClick={e => e.stopPropagation()}
+              style={{ width:"100%", maxWidth:390, padding:20, boxSizing:"border-box" }}>
+              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:12 }}>
+                <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+                  <Seal han={PALACE_HAN[selectedPalace.viName] || "宮"} />
+                  <div><p className="note" style={{ margin:0 }}>{tt(lang,"palace_dialog_kicker")}</p><h3 style={{ margin:"2px 0 0", color:"var(--red)", fontFamily:"var(--font-display)" }}>{lang==="en" ? selectedPalace.viName : `Cung ${selectedPalace.viName}`}</h3></div>
+                </div>
+                <button onClick={() => setSelectedPalace(null)} aria-label={tt(lang,"close")} style={{ border:0, background:"none", fontSize:25, cursor:"pointer", color:"var(--ink-soft)" }}>×</button>
+              </div>
+              {/* Palace descriptions (PALACE_INFO) are not yet translated —
+                  English rollout follow-up, see T dictionary header comment. */}
+              <p style={{ lineHeight:1.7, margin:"15px 0 12px" }}>{PALACE_INFO[selectedPalace.viName] || "Cung này là một phần quan trọng trong lá số Tử Vi và cần được đọc cùng các sao tọa thủ, tam hợp và xung chiếu."}</p>
+              <div style={{ padding:"10px 12px", borderRadius:8, background:"color-mix(in srgb,var(--gold) 9%,transparent)" }}>
+                <strong>{tt(lang,"palace_position")}: {selectedPalace.earthlyBranch || "—"}</strong>
+                <p className="note" style={{ margin:"4px 0 0" }}>{tt(lang,"palace_major_stars")}: {(selectedPalace.majorStars || []).map(s => s.name).join(", ") || tt(lang,"palace_no_major_star")}</p>
+              </div>
+              <button className="btn btn-gold btn-sm" style={{ marginTop:16 }} onClick={() => setSelectedPalace(null)}>{tt(lang,"palace_understood")}</button>
+            </div>
+          </div>
+        )}
+
         <div className="card-cream" style={{ padding:16, marginTop:18 }}>
           <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:12 }}>
             <Seal han="問" />
             <div>
-              <div style={{ fontFamily:"var(--font-display)", fontWeight:800, color:"var(--red)", fontSize:17 }}>8 câu hỏi định sẵn</div>
-              <p className="note" style={{ margin:0 }}>Câu đầu miễn phí. Các câu còn lại cần mở khóa bằng quyền truy cập.</p>
+              <div style={{ fontFamily:"var(--font-display)", fontWeight:800, color:"var(--red)", fontSize:17 }}>{tt(lang,"reading_for_you")}</div>
             </div>
           </div>
+          <p style={{ margin:"0 0 12px", fontFamily:"var(--font-ui)", fontSize:13, lineHeight:1.65, color:"var(--ink)" }}>
+            {tt(lang,"reading_intro_1")} <strong>{tt(lang,"reading_intro_bold")}</strong> {tt(lang,"reading_intro_2")} <strong>{tt(lang,"reading_intro_bold2")}</strong>{tt(lang,"reading_intro_3")}
+          </p>
+          {!isPaid && <div style={{ padding:"11px 13px", marginBottom:10, borderRadius:9, background:"color-mix(in srgb,#2d7c1d 8%,var(--card))", border:"1px solid color-mix(in srgb,#2d7c1d 30%,transparent)", display:"flex", gap:9, alignItems:"flex-start" }}>
+            <span style={{ fontSize:18 }}>🎧</span>
+            <p style={{ margin:0, fontFamily:"var(--font-ui)", fontSize:13, lineHeight:1.55 }}><strong style={{ color:"#2d6f22" }}>{tt(lang,"free_user_note_bold")}</strong> {tt(lang,"free_user_note")}</p>
+          </div>}
+          {!isPaid && <div style={{ padding:"13px", marginBottom:14, borderRadius:9, background:"color-mix(in srgb,var(--gold) 10%,var(--card))", border:"1px solid var(--gold-line)", display:"flex", gap:9, alignItems:"flex-start" }}>
+            <span style={{ fontSize:18 }}>✦</span>
+            <div style={{ flex:1 }}>
+              <p style={{ margin:0, fontFamily:"var(--font-ui)", fontSize:13, lineHeight:1.55 }}><strong style={{ color:"var(--red)" }}>{tt(lang,"upgrade_note_bold")}</strong> {tt(lang,"upgrade_note")}</p>
+              <button className="btn btn-primary btn-sm" style={{ marginTop:10 }} onClick={onUpgrade}>{tt(lang,"upgrade_button")}</button>
+            </div>
+          </div>}
+          {!aiPreviews && !previewError && <p className="note" style={{ margin:"0 0 12px", color:"var(--red)" }}>{tt(lang,"generating_previews")}</p>}
+          <p style={{ margin:"0 0 12px", fontFamily:"var(--font-display)", fontWeight:800, color:"var(--red)", fontSize:14, textAlign:"center", lineHeight:1.5 }}>
+            {isPaid ? tt(lang,"paid_index_note") : tt(lang,"unregistered_note")}
+          </p>
           <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
-            {PRESET_QUESTIONS.map(q => (
+            {PRESET_QUESTIONS.map(q => {
+              const isClaimed = claimedFreeQId === q.qId;
+              const isTomTat  = claimedFreeQId != null && !isClaimed;
+              return (
               <button key={q.qId}
-                className={"btn " + (q.free ? "btn-gold" : "btn-ghost") + " btn-sm"}
-                style={{ justifyContent:"flex-start", textAlign:"left", alignItems:"flex-start", gap:10, lineHeight:1.45 }}
+                className="btn btn-ghost btn-sm"
+                style={{ justifyContent:"flex-start", textAlign:"left", alignItems:"flex-start", gap:10, lineHeight:1.5, whiteSpace:"normal", height:"auto", minHeight:0, overflow:"visible" }}
                 onClick={() => onQuestion(q)}>
-                <span style={{ flex:"0 0 auto", minWidth:26, height:26, borderRadius:"50%", background:q.free?"var(--red)":"var(--card-edge)", color:q.free?"var(--gold-soft)":"var(--ink-soft)", display:"inline-flex", alignItems:"center", justifyContent:"center", fontWeight:800 }}>
+                <span style={{ flex:"0 0 auto", minWidth:26, height:26, borderRadius:"50%", background:"var(--card-edge)", color:"var(--ink-soft)", display:"inline-flex", alignItems:"center", justifyContent:"center", fontWeight:800 }}>
                   {q.order}
                 </span>
-                <span style={{ display:"flex", flexDirection:"column", gap:2 }}>
-                  <span style={{ fontWeight:800 }}>{q.title} {q.free ? "· miễn phí" : "· khóa"}</span>
-                  <span style={{ fontWeight:500, opacity:.9 }}>{q.text}</span>
+                <span style={{ display:"flex", flexDirection:"column", gap:4, flex:"1 1 auto", minWidth:0 }}>
+                  <span style={{ fontWeight:800 }}>{lang==="en" ? (PRESET_QUESTION_TITLES_EN[q.qId] || q.title) : q.title}</span>
+                  <span style={{ fontWeight:500, opacity:.9, fontFamily:"var(--font-ui)", letterSpacing:0 }}>{aiPreviews?.[q.qId] || resultPreviews[q.qId]}</span>
                 </span>
+                {!isPaid && isTomTat ? (
+                  <span style={{ marginLeft:"auto", flex:"0 0 auto", color:"var(--ink-soft)", fontFamily:"var(--font-ui)", fontSize:11, fontWeight:700, border:"1px solid var(--gold-line)", borderRadius:999, padding:"3px 9px", whiteSpace:"nowrap" }}>
+                    {tt(lang,"tomtat_badge")}
+                  </span>
+                ) : !isPaid && isClaimed ? (
+                  <span style={{ marginLeft:"auto", flex:"0 0 auto", color:"#2d6f22", fontFamily:"var(--font-ui)", fontSize:11, fontWeight:700, whiteSpace:"nowrap" }}>
+                    {tt(lang,"free_badge")}
+                  </span>
+                ) : (
+                  <span style={{ marginLeft:"auto", flex:"0 0 auto", color:"var(--red)", fontSize:18, paddingTop:1 }} title={lang==="en" ? "Open this topic" : "Mở chủ đề này"}>→</span>
+                )}
               </button>
-            ))}
+              );
+            })}
+            {isPaid && (
+              <button type="button" className="btn btn-primary btn-sm"
+                style={{ justifyContent:"flex-start", textAlign:"left", alignItems:"center", gap:10, lineHeight:1.5, whiteSpace:"normal", height:"auto", padding:"13px 14px" }}
+                onClick={onFullReading}>
+                <span style={{ flex:"0 0 auto", minWidth:26, height:26, borderRadius:"50%", background:"rgba(255,255,255,.18)", display:"inline-flex", alignItems:"center", justifyContent:"center", fontWeight:900 }}>9</span>
+                <span style={{ fontWeight:900 }}>{tt(lang,"view_all_reading")}</span>
+              </button>
+            )}
           </div>
         </div>
-        <p className="note" style={{ marginTop:10 }}>Câu miễn phí sẽ khóa vào câu bạn chọn đầu tiên.</p>
       </div>
     );
   }
@@ -953,133 +1317,245 @@
     );
   }
 
-  function ReadingScreen({ readingText, userId, question, bankQr, onBack, onStripe, onZaloPay, onBankQr, onCheckUnlock, onOfferCode }) {
-    const [audioUrl, setAudioUrl] = useState2(null);
-    const [ttsState, setTtsState] = useState2("idle"); // idle|loading|done|error
-    const [ttsMsg, setTtsMsg] = useState2("");
-    const [offerCode, setOfferCode] = useState2("");
-    const [offerState, setOfferState] = useState2("idle"); // idle|loading|error
-    const [offerMsg, setOfferMsg] = useState2("");
+  function ReadingScreen({ readingText, readingBundle, readingSource, readingView = "selected", question, onBack, onCheckout, onCheckUnlock, onQuestion, isPaid = false, lang = "vi" }) {
+    const [pdfMsg, setPdfMsg] = useState2("");
+    const [shareMsg, setShareMsg] = useState2("");
+    const [showFeatures, setShowFeatures] = useState2(false);
+    const [showBackTop, setShowBackTop] = useState2(false);
     const readingRef = useRef2();
+    const readingTopRef = useRef2();
+    const offerRef = useRef2();
+    const isPreview = !readingText && !!question;
+    const showOffer = !isPaid && (isPreview || readingSource === "free");
+    const previewSections = isPreview ? previewSectionsFor(question) : [];
 
-    async function handleApplyCode() {
-      const code = offerCode.trim();
-      if (!code) return;
-      setOfferState("loading"); setOfferMsg("");
-      const result = await onOfferCode(code);
-      // On success the screen unmounts (App navigates to payment-wait)
-      if (result?.error) { setOfferState("error"); setOfferMsg(result.error); }
+    // Split the already-sanitized reading at its headings so every logical
+    // section can be shared independently. If the model returns plain prose,
+    // it remains one complete, shareable section.
+    function readingSections(markdown) {
+      const root = document.createElement('div');
+      root.innerHTML = renderSafeMarkdown(markdown || "");
+      const sections = [];
+      let current = { title: question?.title || "Luận giải vận mệnh", nodes: [] };
+      Array.from(root.children).forEach(node => {
+        if (/^H[1-4]$/.test(node.tagName) && current.nodes.length) {
+          sections.push(current);
+          current = { title: node.textContent.trim() || current.title, nodes: [node.outerHTML] };
+        } else {
+          if (/^H[1-4]$/.test(node.tagName)) current.title = node.textContent.trim() || current.title;
+          current.nodes.push(node.outerHTML);
+        }
+      });
+      if (current.nodes.length) sections.push(current);
+      return sections.map((section, index) => {
+        const holder = document.createElement('div');
+        holder.innerHTML = section.nodes.join('');
+        return { ...section, key:`${index}-${section.title}`, html:holder.innerHTML, text:holder.textContent.trim() };
+      });
     }
 
-    function handleTTS() {
-      if (!window.speechSynthesis) {
-        setTtsState("error"); setTtsMsg("Trình duyệt không hỗ trợ đọc giọng nói."); return;
+    const fullReadingSections = isPreview ? [] : readingSections(readingText);
+    const bundleCards = readingBundle
+      ? PRESET_QUESTIONS.filter(q => readingBundle[q.qId]).map((q, index) => {
+          const html = renderSafeMarkdown(readingBundle[q.qId]);
+          const holder = document.createElement('div'); holder.innerHTML = html;
+          return { key:q.qId, number:index + 1, title:lang === "en" ? (PRESET_QUESTION_TITLES_EN[q.qId] || q.title) : q.title, html, text:holder.textContent.trim() };
+        })
+      : [];
+    const showAll = readingView === "all" && bundleCards.length > 0;
+
+    useEffect2(() => {
+      const onScroll = () => setShowBackTop(window.scrollY > 650);
+      onScroll(); window.addEventListener('scroll', onScroll, { passive:true });
+      return () => window.removeEventListener('scroll', onScroll);
+    }, []);
+
+    async function shareSection(section) {
+      const url = `${window.location.origin}/app/`;
+      const title = `${question?.title || "Luận giải vận mệnh"} — ${section.title}`;
+      const text = `${title}\n\n${section.text}\n\nXem thêm tại ${url}`;
+      try {
+        if (navigator.share) await navigator.share({ title, text, url });
+        else if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(text);
+          setShareMsg(`Đã sao chép “${section.title}”.`);
+        } else {
+          const area = document.createElement('textarea');
+          area.value = text; area.style.cssText = 'position:fixed;left:-9999px';
+          document.body.appendChild(area); area.select(); document.execCommand('copy'); area.remove();
+          setShareMsg(`Đã sao chép “${section.title}”.`);
+        }
+      } catch (error) {
+        if (error?.name !== 'AbortError') setShareMsg("Không thể chia sẻ lúc này. Vui lòng thử lại.");
       }
-      if (ttsState === "loading") {
-        speechSynthesis.cancel(); setTtsState("idle"); setTtsMsg(""); return;
-      }
-      const utter = new SpeechSynthesisUtterance(readingText || "");
-      utter.lang = "vi-VN"; utter.rate = 0.88;
-      utter.onstart = () => { setTtsState("loading"); setTtsMsg("🔊 Đang đọc... Nhấn lại để dừng"); };
-      utter.onend = () => { setTtsState("done"); setTtsMsg("✅ Đã đọc xong"); };
-      utter.onerror = () => { setTtsState("error"); setTtsMsg("Lỗi đọc giọng nói."); };
-      speechSynthesis.speak(utter);
     }
 
-    function handlePDF() {
-      const html = (window.marked && marked.parse) ? marked.parse(readingText || "") : (readingText || "");
-      const wrapper = document.createElement('div');
-      wrapper.style.cssText = 'position:absolute;left:-9999px;top:0;width:720px;padding:26px 38px;background:#fff;color:#1a1208;font-family:Georgia,serif;font-size:13.5px;line-height:1.85;';
-      const style = document.createElement('style');
-      style.textContent = `.pdf-prose h2{color:#8b2020;font-size:15px;margin:20px 0 7px;border-bottom:1px solid #e0c87a;padding-bottom:4px;font-family:'Playfair Display',Georgia,serif}.pdf-prose h3{color:#5a3010;font-size:13.5px;margin:13px 0 5px}.pdf-prose p{margin:0 0 9px}.pdf-prose strong{color:#5a2010}.pdf-prose ul,.pdf-prose ol{padding-left:20px;margin:0 0 9px}.pdf-prose li{margin-bottom:3px}`;
-      wrapper.appendChild(style);
-      const inner = document.createElement('div');
-      inner.innerHTML = `<div style="text-align:center;margin-bottom:22px;padding-bottom:14px;border-bottom:2.5px solid #8b2020"><h1 style="font-size:21px;color:#8b2020;margin:0 0 5px;font-family:'Playfair Display',Georgia,serif;letter-spacing:.03em">Luận Giải Vận Mệnh Tổng Hợp</h1><p style="font-size:11px;color:#6b4c1e;margin:0;letter-spacing:.06em">Tử Vi Đẩu Số · Chỉ Tay · Coi Tướng · AI DeepSeek</p></div><div class="pdf-prose">${html}</div><div style="margin-top:28px;padding-top:10px;border-top:1px solid #c9a96e;text-align:center;font-size:10px;color:#8b7355;letter-spacing:.04em">Luận giải bởi AI Tử Vi — ${new Date().toLocaleDateString('vi-VN')}</div>`;
-      wrapper.appendChild(inner);
-      document.body.appendChild(wrapper);
-      html2pdf().set({
-        margin:[14,14,14,14],
-        filename:`luan-giai-van-menh-${new Date().toISOString().slice(0,10)}.pdf`,
-        image:{type:'jpeg',quality:.97},
-        html2canvas:{scale:2,backgroundColor:'#fff',useCORS:true,logging:false},
-        jsPDF:{unit:'mm',format:'a4',orientation:'portrait'},
-        pagebreak:{mode:['avoid-all','css']}
-      }).from(wrapper).save().finally(()=>{ if(wrapper.parentNode) wrapper.parentNode.removeChild(wrapper); });
+    function pdfDocumentHtml(html) {
+      return `<header class="pdf-header"><strong>TỬ VI AI</strong><span>Luận Giải Vận Mệnh</span></header><main><div class="pdf-title"><h1>Luận Giải Vận Mệnh Tổng Hợp</h1><p>Tử Vi Đẩu Số · Chỉ Tay · Coi Tướng · AI DeepSeek</p></div><div class="pdf-prose">${html}</div></main><footer class="pdf-footer"><a href="https://tuviai.net/app/">tuviai.net/app/</a><span>${new Date().toLocaleDateString('vi-VN')}</span></footer>`;
+    }
+
+    const PDF_PROSE_CSS = `@page{size:A4;margin:24mm 15mm 20mm}.pdf-header,.pdf-footer{position:fixed;left:0;right:0;display:flex;justify-content:space-between;color:#7b4f25;font:10px Arial,sans-serif;letter-spacing:.05em}.pdf-header{top:-16mm;border-bottom:1px solid #c9a96e;padding-bottom:3mm}.pdf-header strong{color:#8b2020}.pdf-footer{bottom:-13mm;border-top:1px solid #c9a96e;padding-top:3mm}.pdf-footer a{color:#8b2020}.pdf-title{text-align:center;margin-bottom:22px;padding-bottom:14px;border-bottom:2.5px solid #8b2020}.pdf-title h1{font-size:21px;color:#8b2020;margin:0 0 5px}.pdf-title p{font-size:11px;color:#6b4c1e;margin:0;letter-spacing:.06em}.pdf-prose section{break-before:page;page-break-before:always}.pdf-prose section:first-child{break-before:auto;page-break-before:auto}.pdf-prose h2{color:#8b2020;font-size:17px;margin:0 0 10px;border-bottom:1px solid #e0c87a;padding-bottom:5px;break-after:avoid;page-break-after:avoid}.pdf-prose h3{color:#5a3010;font-size:14px;margin:14px 0 5px;break-after:avoid;page-break-after:avoid}.pdf-prose p{margin:0 0 9px;orphans:3;widows:3}.pdf-prose strong{color:#5a2010}.pdf-prose ul,.pdf-prose ol{padding-left:20px;margin:0 0 9px}.pdf-prose li{margin-bottom:3px;break-inside:avoid;page-break-inside:avoid}`;
+
+    // Native browser printing keeps Vietnamese text as real text and lets the
+    // print engine paginate it. The old html2canvas path rasterized a clipped
+    // zero-height node, which is why exported files contained only header/footer.
+    function printReading(safeHtml) {
+      const w = window.open("", "_blank");
+      if (!w) {
+        setPdfMsg("Không tải được PDF và trình duyệt chặn cửa sổ in. Hãy cho phép popup rồi thử lại.");
+        return;
+      }
+      w.document.write(`<html lang="vi"><head><meta charset="utf-8"><title>Luận Giải Vận Mệnh</title><style>*{box-sizing:border-box}body{font-family:Georgia,'Times New Roman',serif;font-size:13.5px;line-height:1.72;color:#1a1208;margin:0;background:#fff}${PDF_PROSE_CSS}@media screen{body{max-width:794px;margin:24px auto;padding:55px 45px;box-shadow:0 0 18px #bbb}.pdf-header{top:18px;left:45px;right:45px}.pdf-footer{bottom:18px;left:45px;right:45px}}</style></head><body><div id="pdf-root"></div></body></html>`);
+      w.document.close();
+      w.document.getElementById('pdf-root').innerHTML = pdfDocumentHtml(safeHtml);
+      w.focus();
+      setTimeout(() => { try { w.print(); } catch (_) {} }, 500);
+      setPdfMsg("Đã mở bản in — chọn “Lưu thành PDF” trong hộp thoại in.");
+    }
+
+    async function handlePDF() {
+      setPdfMsg("");
+      const html = showAll
+        ? bundleCards.map(card => `<section><h2>${card.number}. ${card.title}</h2>${card.html}</section>`).join('')
+        : renderSafeMarkdown(readingText || "");
+      printReading(html);
     }
 
     return (
-      <div className="scene">
+      <div className="scene" ref={readingTopRef}>
         <div style={{ textAlign:"center", marginBottom:18 }}>
-          <span className="kicker" style={{ justifyContent:"center" }}>Kết Quả AI Tổng Hợp</span>
-          <h2 className="display" style={{ fontSize:25, margin:"8px 0 2px" }}>Luận Giải Vận Mệnh</h2>
-          <p className="subtitle-en" style={{ fontSize:13 }}>Your complete destiny reading</p>
+          <span className="kicker" style={{ justifyContent:"center" }}>{isPreview ? "Nội Dung Luận Giải" : showAll ? "Trọn Bộ 8 Phần" : "Kết Quả AI Tổng Hợp"}</span>
+          <h2 className="display" style={{ fontSize:25, margin:"8px 0 2px" }}>{showAll ? (lang === "en" ? "Complete Destiny Reading" : "Luận Giải Vận Mệnh Toàn Diện") : (question?.title || "Luận Giải Vận Mệnh")}</h2>
+          <p className="subtitle-en" style={{ fontSize:13 }}>{isPreview ? "Các phần có trong bản luận giải" : showAll ? (lang === "en" ? "All eight sections for this profile" : "Toàn bộ tám phần dành riêng cho hồ sơ này") : (lang === "en" ? "The selected topic only" : "Chỉ phần bạn vừa chọn")}</p>
         </div>
 
         <div className="card-cream" style={{ padding:16 }}>
-          <div ref={readingRef} className="reading-scroll prose"
-            dangerouslySetInnerHTML={{ __html: (window.marked && marked.parse) ? marked.parse(readingText||"") : (readingText||"") }} />
+          {isPreview ? (
+            <div ref={readingRef}>
+              <p className="note" style={{ margin:"0 0 14px", fontSize:12 }}>{question.text}</p>
+              <div style={{ display:"flex", flexDirection:"column", gap:12 }}>
+                {previewSections.map((section, index) => (
+                  <section key={section.title} style={{ paddingBottom:12, borderBottom:index < previewSections.length-1 ? "1px solid var(--gold-line)" : "none" }}>
+                    <h3 style={{ margin:"0 0 5px", color:"var(--red)", fontFamily:"var(--font-display)", fontSize:16 }}>{index + 1}. {section.title}</h3>
+                    <p style={{ margin:0, color:"var(--ink-soft)", fontSize:13, lineHeight:1.65 }}>{section.text}</p>
+                  </section>
+                ))}
+              </div>
+              <div style={{ marginTop:14, padding:"12px 10px", textAlign:"center", borderRadius:9, background:"color-mix(in srgb,var(--gold) 9%,transparent)", color:"var(--red)", fontWeight:800, fontSize:12 }}>
+                Mở toàn bộ để xem phần phân tích chi tiết và lời khuyên dành riêng cho bạn
+              </div>
+            </div>
+          ) : showAll ? (
+            <div ref={readingRef} className="reading-full-list">
+              {bundleCards.map(card => (
+                <article className="reading-full-card" key={card.key} id={`reading-${card.key}`}>
+                  <div className="reading-card-head">
+                    <h3>{card.number}. {card.title}</h3>
+                    <button type="button" className="share-section-btn" onClick={() => shareSection(card)}
+                      aria-label={`Chia sẻ phần ${card.title}`}><span aria-hidden="true">↗</span> {lang === "en" ? "Share" : "Chia sẻ"}</button>
+                  </div>
+                  <div className="prose" dangerouslySetInnerHTML={{ __html:card.html }} />
+                </article>
+              ))}
+              {shareMsg && <p className="note" role="status" style={{ textAlign:"center" }}>{shareMsg}</p>}
+            </div>
+          ) : (
+            <div ref={readingRef} className="reading-scroll">
+              {fullReadingSections.map(section => (
+                <section className="reading-section" key={section.key}>
+                  <div className="reading-section-tools">
+                    <button type="button" className="share-section-btn" onClick={() => shareSection(section)}
+                      aria-label={`Chia sẻ phần ${section.title}`}>
+                      <span aria-hidden="true">↗</span> {lang === "en" ? "Share section" : "Chia sẻ phần này"}
+                    </button>
+                  </div>
+                  <div className="prose" dangerouslySetInnerHTML={{ __html:section.html }} />
+                </section>
+              ))}
+              {shareMsg && <p className="note" role="status" style={{ marginTop:10, textAlign:"center" }}>{shareMsg}</p>}
+            </div>
+          )}
         </div>
 
         <div style={{ margin:"22px 0 14px" }}><Flourish /></div>
 
-        <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
-          <button className="btn btn-gold btn-sm" onClick={handleTTS}>
-            <I.speaker s={18}/>
-            {ttsState==="loading" ? "⏹ Dừng đọc" : "🔊 Nghe bản luận giải"}
-          </button>
-          {ttsMsg && <p className="note" style={{ color: ttsState==="error"?"var(--red)":"inherit" }}>{ttsMsg}</p>}
-          <button className="btn btn-ghost btn-sm" onClick={handlePDF}>
-            <I.download s={18}/> Tải xuống bản PDF
-          </button>
-          <button className="btn btn-ghost btn-sm" style={{ borderColor:"#7b2ff7", color:"#c09ef0" }}
-            onClick={() => window.open('/explore/', '_blank')}>
-            🔭 Khám phá chi tiết trên Web
-          </button>
-        </div>
-
-        <div className="card-cream" style={{ padding:16, marginTop:18, textAlign:"center" }}>
-          <p className="note" style={{ marginBottom:12 }}>— Nhận bản luận giải chính thức đầy đủ —<br/>audio giọng đại sư · PDF trang trí · luận chi tiết 10 năm</p>
-          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:10 }}>
-            <button className="btn btn-primary btn-sm" onClick={onStripe}>Stripe · $9.99</button>
-            <button className="btn btn-primary btn-sm"
-              style={{ background:"linear-gradient(180deg,#1a78ff,#0058d8)", color:"#fff",
-                       borderColor:"#0a4fb0", boxShadow:"0 3px 0 #073d88" }}
-              onClick={onZaloPay}>ZaloPay · 99k</button>
+        {showOffer && (
+          <div className="card-cream" style={{ padding:14, marginBottom:14, textAlign:"center", border:"2px solid var(--gold)" }}>
+            <p style={{ margin:"0 0 2px", fontFamily:"var(--font-display)", fontWeight:800, color:"var(--red)", fontSize:17 }}>{tt(lang,"unlock_remaining")}</p>
+            <div style={{ fontFamily:"var(--font-display)", fontWeight:900, color:"var(--red)", fontSize:28 }}>$9.99<span style={{fontSize:14,fontWeight:600}}>{lang==="en"?"/mo":"/tháng"}</span></div>
+            <button className="btn btn-primary" style={{ marginTop:9 }} onClick={() => offerRef.current?.scrollIntoView({ behavior:"smooth", block:"start" })}>{tt(lang,"upgrade_button_short")}</button>
           </div>
-          <button className="btn btn-gold btn-sm" style={{ marginTop:10 }} onClick={onBankQr}>Chuyển khoản QR</button>
-          {bankQr && (
-            <div style={{ marginTop:14, paddingTop:12, borderTop:"1px solid var(--gold-line)" }}>
-              <img src={bankQr.qrImageUrl} alt="QR chuyển khoản" style={{ width:"100%", maxWidth:240, borderRadius:8, border:"1px solid var(--gold-line)", background:"#fff" }} />
-              <p className="note" style={{ margin:"10px 0 4px" }}>Nội dung chuyển khoản</p>
-              <div style={{ fontFamily:"var(--font-ui)", fontWeight:900, color:"var(--red)", letterSpacing:".08em" }}>{bankQr.bankRefCode}</div>
-              <p className="note" style={{ marginTop:8 }}>{bankQr.bank?.bankCode} · {bankQr.bank?.accountNumber}<br/>{bankQr.bank?.accountName || ""}</p>
-            </div>
+        )}
+
+        {!isPreview && <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
+          {readingSource === "paid" && showAll && (
+            <button className="btn btn-ghost btn-sm" onClick={handlePDF}>
+              <I.download s={18}/> {tt(lang,"download_pdf")}
+            </button>
           )}
-          <div style={{ marginTop:14, paddingTop:12, borderTop:"1px solid var(--gold-line)" }}>
-            <p className="note" style={{ marginBottom:8, fontSize:11 }}>Có mã ưu đãi?</p>
-            <div style={{ display:"flex", gap:8 }}>
-              <input
-                value={offerCode}
-                onChange={e => setOfferCode(e.target.value.toUpperCase())}
-                onKeyDown={e => e.key === "Enter" && handleApplyCode()}
-                placeholder="NHẬP MÃ"
-                maxLength={10}
-                style={{ flex:1, background:"var(--paper)", border:"1.5px solid var(--gold-line)", borderRadius:8, padding:"8px 12px", fontFamily:"var(--font-ui)", fontSize:14, fontWeight:700, color:"var(--ink)", textAlign:"center", letterSpacing:".12em", outline:"none" }}
-              />
-              <button className="btn btn-gold btn-sm" style={{ whiteSpace:"nowrap" }}
-                onClick={handleApplyCode} disabled={offerState==="loading" || !offerCode.trim()}>
-                {offerState==="loading" ? <I.spinner s={15}/> : "Áp dụng"}
-              </button>
-            </div>
-            {offerMsg && (
-              <p className="note" style={{ marginTop:7, color: offerState==="error" ? "var(--red)" : "var(--ink-soft)" }}>
-                {offerMsg}
-              </p>
-            )}
-          </div>
-        </div>
+          {readingSource === "paid" && showAll && pdfMsg && <p className="note">{pdfMsg}</p>}
+          {readingSource === "free" && (
+            <p className="note" style={{ textAlign:"center" }}>{tt(lang,"pdf_locked_note")}</p>
+          )}
+        </div>}
 
-        <button className="btn btn-ghost btn-sm" style={{ marginTop:16 }} onClick={onBack}>← Quay lại lá số</button>
+        {showBackTop && <button type="button" className="back-to-top" aria-label={lang === "en" ? "Back to top" : "Về đầu trang"}
+          onClick={() => readingTopRef.current?.scrollIntoView({ behavior:"smooth", block:"start" })}>↑</button>}
+
+        {/* Direct path to the other 7 questions — without this the only way
+            onward was the back button below the payment card, so most free
+            users never reached a locked question (owner-reported conversion
+            hole). Locked icon = unpaid state; tapping routes through
+            handleQuestion, which shows the paywall when required. */}
+        {question && onQuestion && !isPaid && !showAll && (
+          <div style={{ marginTop:18 }}>
+            <p style={{ margin:"0 0 8px", fontFamily:"var(--font-display)", fontWeight:800, color:"var(--red)", fontSize:14 }}>
+              {tt(lang,"other_sections")}
+            </p>
+            <div className="reading-topic-grid">
+              {PRESET_QUESTIONS.filter(q => q.qId !== question.qId).map(q => (
+                <button key={q.qId} className="btn btn-ghost btn-sm"
+                  style={{ justifyContent:"flex-start", textAlign:"left", fontSize:12, padding:"9px 10px", width:"100%" }}
+                  onClick={() => onQuestion(q)}>
+                  {(isPreview || readingSource === "free") ? "🔒 " : ""}{lang==="en" ? (PRESET_QUESTION_TITLES_EN[q.qId] || q.title) : q.title}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {showOffer && <div ref={offerRef} className="card-cream" style={{ padding:16, marginTop:18, textAlign:"center" }}>
+          <p style={{ margin:"0 0 3px", fontFamily:"var(--font-display)", fontWeight:800, color:"var(--red)", fontSize:18 }}>{tt(lang,"full_reading_title")}</p>
+          <div style={{ fontFamily:"var(--font-display)", fontWeight:900, color:"var(--red)", fontSize:30, lineHeight:1.15 }}>$9.99<span style={{fontSize:15,fontWeight:600}}>{lang==="en"?"/mo":"/tháng"}</span></div>
+          <p className="note" style={{ margin:"3px 0 8px" }}>{tt(lang,"bundle_desc")}</p>
+          <button onClick={() => setShowFeatures(true)} style={{ background:"none", border:0, color:"var(--red)", textDecoration:"underline", cursor:"pointer", fontWeight:800, marginBottom:14 }}>{tt(lang,"view_details")}</button>
+          <button className="btn btn-primary" onClick={onCheckout}>{tt(lang,"continue_checkout")}</button>
+          <p className="note" style={{ margin:"9px 0 0", fontSize:11 }}>{tt(lang,"checkout_note")}</p>
+        </div>}
+
+        <button className="btn btn-ghost btn-sm" style={{ marginTop:16 }} onClick={onBack}>{tt(lang,"back_to_chart")}</button>
+        {showFeatures && (
+          <div role="dialog" aria-modal="true" onClick={() => setShowFeatures(false)}
+            style={{ position:"fixed", inset:0, zIndex:9999, background:"rgba(28,16,8,.68)", display:"flex", alignItems:"center", justifyContent:"center", padding:18 }}>
+            <div className="card-cream" onClick={e => e.stopPropagation()}
+              style={{ width:"100%", maxWidth:420, maxHeight:"82vh", overflowY:"auto", padding:20, boxSizing:"border-box", textAlign:"left" }}>
+              <div style={{ display:"flex", justifyContent:"space-between", gap:12, alignItems:"flex-start" }}>
+                <div>
+                  <p className="kicker" style={{ margin:0 }}>Gói Tháng · $9.99</p>
+                  <h3 style={{ margin:"5px 0 12px", color:"var(--red)", fontFamily:"var(--font-display)", fontSize:21 }}>Bạn nhận được những gì?</h3>
+                </div>
+                <button onClick={() => setShowFeatures(false)} aria-label="Đóng" style={{ border:0, background:"none", fontSize:25, cursor:"pointer", color:"var(--ink-soft)" }}>×</button>
+              </div>
+              <div style={{ display:"grid", gap:13 }}>
+                <div><strong>🔮 10 hồ sơ Tử Vi đầy đủ</strong><p className="note" style={{ margin:"4px 0 0" }}>Mỗi hồ sơ có đủ 8 phần: tổng quan, sự nghiệp, tài lộc, tình duyên, vận hạn, phát triển, quan hệ và hành động.</p></div>
+                <div><strong>📄 PDF và chia sẻ từng phần</strong><p className="note" style={{ margin:"4px 0 0" }}>Xem toàn bộ dưới dạng cards, xuất PDF có header/footer hoặc chia sẻ riêng bất kỳ phần nào.</p></div>
+                <div><strong>🏠 Phong Thủy Nhà &amp; Đất</strong><p className="note" style={{ margin:"4px 0 0" }}>4 lượt phân tích mỗi tháng, dùng chung cho Phong Thủy Nhà và Phong Thủy Đất.</p></div>
+                <div><strong>💡 Lời khuyên dành riêng</strong><p className="note" style={{ margin:"4px 0 0" }}>Kết quả dựa trên thông tin cá nhân và dữ liệu bạn cung cấp, không phải bài viết mẫu.</p></div>
+              </div>
+              <button className="btn btn-primary" style={{ marginTop:18 }} onClick={() => { setShowFeatures(false); onCheckout(); }}>Đăng Ký Gói Tháng · $9.99</button>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -1418,7 +1894,7 @@
               <div style={{ fontFamily:'var(--font-display)', fontWeight:700, fontSize:15 }}>Luận Giải Duyên Phận</div>
             </div>
             <div className="prose" style={{ maxHeight:'55vh', overflowY:'auto' }}
-              dangerouslySetInnerHTML={{ __html: (window.marked && marked.parse) ? marked.parse(aiReading) : aiReading }} />
+              dangerouslySetInnerHTML={{ __html: renderSafeMarkdown(aiReading) }} />
           </div>
         )}
 
@@ -1434,43 +1910,930 @@
   <script type="text/babel" data-presets="react">
   const { useState: useS, useEffect: useE, useRef: useR } = React;
 
+  // Checkout identity gate for any email address (Gmail is not required).
+  // Linking keeps purchases recoverable if the browser/session is lost.
+  // Links onto the existing anonymous account (same uid) rather than creating
+  // a separate one, so profiles/entitlements already tied to this uid are
+  // preserved automatically.
+  function EmailVerifyModal({ open, onClose, onVerified, refreshSession }) {
+    const [mode, setMode] = useS("form"); // "form" | "sent"
+    const [email, setEmail] = useS("");
+    const [password, setPassword] = useS("");
+    const [msg, setMsg] = useS("");
+    const [busy, setBusy] = useS(false);
+
+    if (!open) return null;
+
+    function mapAuthError(err) {
+      const map = {
+        "auth/weak-password":        "Mật khẩu quá ngắn — cần tối thiểu 6 ký tự.",
+        "auth/invalid-email":        "Email không hợp lệ.",
+        "auth/wrong-password":       "Sai mật khẩu cho email này.",
+        "auth/user-not-found":       "Không tìm thấy tài khoản với email này.",
+        "auth/operation-not-allowed": "Đăng nhập email/mật khẩu chưa được bật cho ứng dụng này. Vui lòng liên hệ hỗ trợ.",
+        "auth/too-many-requests":    "Bạn vừa thử quá nhiều lần. Vui lòng đợi một chút rồi thử lại.",
+      };
+      return map[err.code] || err.message || "Có lỗi xảy ra, vui lòng thử lại.";
+    }
+
+    // Ask the server to send the verification email (SendGrid, branded
+    // template — POST /api/auth/send-verification). There is deliberately no
+    // Firebase-client fallback: a server/config failure must be visible and
+    // must never silently send Firebase's default unbranded template.
+    async function requestVerificationEmail() {
+      let res = null;
+      try {
+        res = await fetch("/api/auth/send-verification", { method: "POST", credentials: "include" });
+      } catch (_) {}
+      if (res && res.ok) return { ok: true };
+      if (res && res.status === 429) {
+        const json = await res.json().catch(() => ({}));
+        return { ok: false, wait: json.retryAfterSeconds || 60 };
+      }
+      const err = new Error("Không thể gửi email xác thực lúc này. Vui lòng thử lại sau.");
+      err.code = "email/send-failed";
+      throw err;
+    }
+
+    async function submitForm(e) {
+      e.preventDefault();
+      const trimmedEmail = email.trim();
+      if (!trimmedEmail || password.length < 6) {
+        setMsg("Nhập email hợp lệ và mật khẩu tối thiểu 6 ký tự.");
+        return;
+      }
+      setBusy(true); setMsg("");
+      try {
+        const cred = firebase.auth.EmailAuthProvider.credential(trimmedEmail, password);
+        try {
+          await firebase.auth().currentUser.linkWithCredential(cred);
+        } catch (linkErr) {
+          // Same person, different browser/session — recover their existing
+          // account instead of failing outright. This switches to that
+          // account's uid, so it deliberately re-uses whatever profiles were
+          // already tied to it rather than the current anonymous session's.
+          if (linkErr.code === "auth/email-already-in-use" || linkErr.code === "auth/credential-already-in-use") {
+            await firebase.auth().signInWithEmailAndPassword(trimmedEmail, password);
+          } else {
+            throw linkErr;
+          }
+        }
+        // Recreate the server-side session before asking it to send the
+        // verification email: the recovery path above switches to a different
+        // uid, and cookie-authed calls (send-verification, bank QR order)
+        // must act on that account, not the stale anonymous one. Same
+        // reasoning as handleGoogleVerified.
+        await refreshSession();
+        if (!firebase.auth().currentUser.emailVerified) {
+          // 429 just means an email already went out moments ago — either
+          // way "check your inbox" is the right next screen.
+          await requestVerificationEmail();
+        }
+        setMode("sent");
+      } catch (err) {
+        setMsg(mapAuthError(err));
+      } finally { setBusy(false); }
+    }
+
+    async function resend() {
+      setBusy(true); setMsg("");
+      try {
+        const r = await requestVerificationEmail();
+        setMsg(r.ok ? "Đã gửi lại email xác thực." : `Email đã được gửi gần đây. Vui lòng đợi ${r.wait} giây rồi thử lại.`);
+      } catch (err) {
+        setMsg(mapAuthError(err));
+      } finally { setBusy(false); }
+    }
+
+    return (
+      <div style={{ position:"fixed", inset:0, background:"rgba(30,20,10,.55)", zIndex:2000,
+                    display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
+        <div className="card-cream auth-modal-card">
+          <div style={{ fontFamily:"var(--font-display)", fontWeight:800, color:"var(--red)", fontSize:16, marginBottom:6 }}>
+            {mode === "form" ? "Xác thực email để thanh toán" : "Kiểm tra email của bạn"}
+          </div>
+          {mode === "form" && (
+            <>
+              <p className="note" style={{ margin:"0 0 14px" }}>
+                Dùng bất kỳ địa chỉ email nào để nhận biên lai, bảo vệ giao dịch và khôi phục gói đã mua. Không bắt buộc Gmail.
+              </p>
+              <form onSubmit={submitForm} style={{ display:"grid", gap:10 }}>
+                <input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="Email của bạn"
+                  style={{ background:"var(--paper)", border:"1px solid var(--gold-line)", borderRadius:8, padding:"10px 12px", fontFamily:"var(--font-ui)", color:"var(--ink)" }} />
+                <input type="password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="Mật khẩu (tối thiểu 6 ký tự)"
+                  style={{ background:"var(--paper)", border:"1px solid var(--gold-line)", borderRadius:8, padding:"10px 12px", fontFamily:"var(--font-ui)", color:"var(--ink)" }} />
+                <a href="/forgot-password/" style={{ fontSize:12, color:"var(--red)", textAlign:"right" }}>Quên mật khẩu?</a>
+                {msg && <p className="note" style={{ color:"var(--red)", margin:0 }}>{msg}</p>}
+                <button className="btn btn-gold" type="submit" disabled={busy}>{busy ? "Đang xử lý…" : "Đăng ký & gửi email xác thực"}</button>
+                <button type="button" className="btn btn-ghost" onClick={onClose}>Hủy</button>
+              </form>
+            </>
+          )}
+          {mode === "sent" && (
+            <>
+              <p className="note" style={{ margin:"0 0 14px" }}>
+                Đã gửi email xác thực tới <strong>{email || "email vừa nhập"}</strong>. Bấm vào link trong email;
+                Tử Vi AI sẽ xác thực và tự đưa bạn trở lại ứng dụng.
+              </p>
+              {msg && <p className="note" style={{ color:"var(--red)", margin:"0 0 10px" }}>{msg}</p>}
+              <div style={{ display:"grid", gap:10 }}>
+                <button className="btn btn-ghost" onClick={resend} disabled={busy}>Gửi lại email xác thực</button>
+                <button className="btn btn-ghost" onClick={onClose}>Đóng</button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // Linking an anonymous Firebase user to Google can populate providerData
+  // before the top-level User profile. Copy the provider name/avatar across
+  // and refresh the token so the backend persists them immediately.
+  async function syncFederatedProfile(user, providerId = "google.com") {
+    if (!user) return user;
+    const providerProfile = (user.providerData || []).find(p => p.providerId === providerId) || {};
+    const displayName = user.displayName || providerProfile.displayName || "";
+    const photoURL = user.photoURL || providerProfile.photoURL || "";
+    const updates = {};
+    if (!user.displayName && displayName) updates.displayName = displayName;
+    if (!user.photoURL && photoURL) updates.photoURL = photoURL;
+    if (Object.keys(updates).length) await user.updateProfile(updates);
+    await user.getIdToken(true);
+    return user;
+  }
+
+  // One popup only. When an anonymous visitor selects a Google account that
+  // already exists, linkWithPopup rejects with the usable Google credential.
+  // Opening a second popup from that async catch is no longer a direct user
+  // gesture, so browsers may close/block it and Firebase reports the misleading
+  // popup-closed-by-user error. Reuse the first popup's credential instead.
+  async function signInOrLinkGoogle(auth) {
+    const provider = new firebase.auth.GoogleAuthProvider();
+    // Signing out of Firebase does not sign the browser out of Google itself.
+    // Without this parameter Google silently reuses the previous Google
+    // session when only one account is active, so the user cannot switch.
+    provider.setCustomParameters({ prompt: "select_account" });
+    try {
+      if (auth.currentUser?.isAnonymous) await auth.currentUser.linkWithPopup(provider);
+      else await auth.signInWithPopup(provider);
+    } catch (err) {
+      if (err.code !== "auth/credential-already-in-use" && err.code !== "auth/email-already-in-use") throw err;
+      const credential = firebase.auth.GoogleAuthProvider.credentialFromError(err);
+      if (!credential) throw err;
+      await auth.signInWithCredential(credential);
+    }
+    return auth.currentUser;
+  }
+
+  // Gate before the ONE free answer is generated: requires a verified
+  // Google identity (not just the anonymous session every visitor already
+  // has), so an incognito window can't mint an unlimited supply of free
+  // reads. Framed as unlocking the result, not as a login wall — reframing
+  // alone measurably reduces drop-off for an identical requirement.
+  function FreeAnswerLoginGate({ open, onClose, onVerified }) {
+    const [busy, setBusy] = useS(false);
+    const [msg, setMsg] = useS("");
+    const [showEmailForm, setShowEmailForm] = useS(false);
+    const [awaitingLinkClick, setAwaitingLinkClick] = useS(false);
+    const [fullName, setFullName] = useS("");
+    const [email, setEmail] = useS("");
+    const [password, setPassword] = useS("");
+
+    if (!open) return null;
+
+    function mapErr(err) {
+      const map = {
+        "auth/popup-closed-by-user": "Bạn đã đóng cửa sổ Google trước khi đăng nhập xong.",
+        "auth/popup-blocked": "Trình duyệt đã chặn cửa sổ Google. Hãy cho phép popup rồi thử lại.",
+        "auth/cancelled-popup-request": "Một cửa sổ đăng nhập khác đang mở. Hãy hoàn tất cửa sổ đó trước.",
+        "auth/operation-not-allowed": "Phương thức đăng nhập này chưa được bật cho ứng dụng này. Vui lòng liên hệ hỗ trợ.",
+        "auth/unauthorized-domain": "Tên miền này chưa được Firebase cho phép đăng nhập. Vui lòng liên hệ hỗ trợ.",
+        "auth/network-request-failed": "Không thể kết nối. Hãy kiểm tra mạng rồi thử lại.",
+        "auth/weak-password": "Mật khẩu quá ngắn — cần tối thiểu 6 ký tự.",
+        "auth/invalid-email": "Email không hợp lệ.",
+        "auth/wrong-password": "Sai mật khẩu cho email này.",
+        "auth/too-many-requests": "Thiết bị này tạm thời bị khóa do thử đăng nhập quá nhiều lần. Vui lòng thử lại sau ít phút, hoặc dùng email/mật khẩu bên dưới.",
+        "auth/missing-initial-state": "Trình duyệt (thường là Safari trên iPhone) đã chặn đăng nhập Google. Vui lòng dùng email/mật khẩu thay thế.",
+        "auth/web-storage-unsupported": "Trình duyệt này không hỗ trợ đăng nhập Google. Vui lòng dùng email/mật khẩu thay thế.",
+      };
+      return map[err.code] || err.message || "Không thể đăng nhập.";
+    }
+
+    async function requestVerification() {
+      let response = null;
+      try {
+        response = await fetch("/api/auth/send-verification", { method: "POST", credentials: "include" });
+      } catch (_) {}
+      if (!response?.ok && response?.status !== 429) {
+        const err = new Error("Không thể gửi email xác thực lúc này. Vui lòng thử lại sau.");
+        err.code = "email/send-failed";
+        throw err;
+      }
+    }
+
+    async function continueWithGoogle() {
+      setBusy(true); setMsg("");
+      try {
+        const auth = firebase.auth();
+        await signInOrLinkGoogle(auth);
+        await syncFederatedProfile(auth.currentUser);
+        await onVerified();
+      } catch (err) {
+        setMsg(mapErr(err));
+      } finally { setBusy(false); }
+    }
+
+    // Email/password path is slower than Google (Firebase only marks
+    // emailVerified=true after the user clicks the link in their inbox), so
+    // this can't call onVerified() immediately after registering — it must
+    // wait for checkEmailVerified() to confirm the link was clicked. The
+    // "Họ tên" field exists so paid receipts later have a name on them, not
+    // because the free answer itself needs one.
+    async function submitEmail(event) {
+      event.preventDefault();
+      if (!fullName.trim() || !email.trim() || password.length < 6) {
+        setMsg("Nhập họ tên, email và mật khẩu tối thiểu 6 ký tự.");
+        return;
+      }
+      setBusy(true); setMsg("");
+      try {
+        const auth = firebase.auth();
+        const credential = firebase.auth.EmailAuthProvider.credential(email.trim(), password);
+        const current = auth.currentUser;
+        if (!current) {
+          // After an explicit logout Firebase has no current user. Linking is
+          // impossible in that state; sign into the existing email account.
+          await auth.signInWithEmailAndPassword(email.trim(), password);
+        } else {
+          try {
+            await current.linkWithCredential(credential);
+          } catch (err) {
+            if (err.code === "auth/email-already-in-use" || err.code === "auth/credential-already-in-use") {
+              await auth.signInWithEmailAndPassword(email.trim(), password);
+            } else throw err;
+          }
+        }
+        if (!auth.currentUser.displayName && fullName.trim()) {
+          await auth.currentUser.updateProfile({ displayName: fullName.trim() });
+        }
+        if (auth.currentUser.emailVerified) {
+          await onVerified();
+          return;
+        }
+        await requestVerification();
+        setAwaitingLinkClick(true);
+        setMsg("Đã gửi email xác thực. Bấm liên kết; Tử Vi AI sẽ tự xác thực và đưa bạn trở lại ứng dụng.");
+      } catch (err) {
+        setMsg(mapErr(err));
+      } finally { setBusy(false); }
+    }
+
+    return (
+      <div style={{ position:"fixed", inset:0, background:"rgba(30,20,10,.55)", zIndex:2000,
+                    display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
+        <div className="card-cream auth-modal-card">
+          <div style={{ fontFamily:"var(--font-display)", fontWeight:800, color:"var(--red)", fontSize:16, marginBottom:8 }}>
+            {awaitingLinkClick ? "Kiểm tra email của bạn" : "Đăng nhập để xem kết quả của bạn"}
+          </div>
+          {!awaitingLinkClick && (
+            <p className="note" style={{ margin:"0 0 14px", lineHeight:1.6 }}>
+              Mỗi người chỉ nhận 1 câu trả lời miễn phí — đăng nhập để mở khóa ngay.
+            </p>
+          )}
+          {msg && <p className="note" style={{ color:"var(--red)", margin:"0 0 10px" }}>{msg}</p>}
+
+          {awaitingLinkClick ? (
+            <div style={{ display:"grid", gap:10 }}>
+              <button className="btn btn-ghost" onClick={onClose} disabled={busy}>Để sau</button>
+            </div>
+          ) : !showEmailForm ? (
+            <div style={{ display:"grid", gap:10 }}>
+              <button className="btn btn-gold" onClick={continueWithGoogle} disabled={busy}>
+                {busy ? "Đang đăng nhập…" : "Tiếp tục với Google"}
+              </button>
+              <button className="btn btn-ghost btn-sm" onClick={() => { setShowEmailForm(true); setMsg(""); }} disabled={busy}>
+                Dùng email thay thế
+              </button>
+              <button className="btn btn-ghost" onClick={onClose} disabled={busy}>Để sau</button>
+            </div>
+          ) : (
+            <form onSubmit={submitEmail} style={{ display:"grid", gap:10 }}>
+              <input value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Họ và tên"
+                style={{ background:"var(--paper)", border:"1px solid var(--gold-line)", borderRadius:8, padding:"10px 12px", fontFamily:"var(--font-ui)", color:"var(--ink)" }} />
+              <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Email"
+                style={{ background:"var(--paper)", border:"1px solid var(--gold-line)", borderRadius:8, padding:"10px 12px", fontFamily:"var(--font-ui)", color:"var(--ink)" }} />
+              <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Mật khẩu (tối thiểu 6 ký tự)"
+                style={{ background:"var(--paper)", border:"1px solid var(--gold-line)", borderRadius:8, padding:"10px 12px", fontFamily:"var(--font-ui)", color:"var(--ink)" }} />
+              <a href="/forgot-password/" style={{ fontSize:12, color:"var(--red)", textAlign:"right" }}>Quên mật khẩu?</a>
+              <button className="btn btn-gold" type="submit" disabled={busy}>{busy ? "Đang xử lý…" : "Tiếp tục bằng email"}</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setShowEmailForm(false); setMsg(""); }} disabled={busy}>← Dùng Google thay thế</button>
+              <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>Để sau</button>
+            </form>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  function StripeEmbeddedCheckout({ createSession, onClose }) {
+    const mountRef = useR(null);
+    const [stripeError, setStripeError] = useS("");
+    useE(() => {
+      let checkout = null;
+      let cancelled = false;
+      let sessionPromise = null;
+      (async () => {
+        try {
+          if (typeof window.Stripe !== "function") throw new Error("Stripe.js chưa tải được.");
+          const configRes = await fetch("/api/config/stripe", { credentials:"include" });
+          const config = await configRes.json().catch(() => ({}));
+          if (!configRes.ok || !config.publishableKey) throw new Error(config.error || "STRIPE_WEB_CONFIG_NOT_SET");
+          const stripeClient = window.Stripe(config.publishableKey);
+          checkout = await stripeClient.initEmbeddedCheckout({
+            fetchClientSecret: async () => {
+              sessionPromise ||= createSession();
+              const session = await sessionPromise;
+              if (!session?.clientSecret) throw new Error("STRIPE_SESSION_ERROR");
+              return session.clientSecret;
+            },
+          });
+          if (!cancelled && mountRef.current) checkout.mount(mountRef.current);
+        } catch (error) {
+          if (!cancelled) setStripeError("Không mở được thanh toán thẻ: " + (error?.message || error));
+        }
+      })();
+      return () => {
+        cancelled = true;
+        try { checkout?.destroy(); } catch (_) {}
+      };
+    }, []);
+    return <div style={{ marginTop:14 }}>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:10, marginBottom:10 }}>
+        <strong style={{ color:"var(--red)" }}>Thanh toán bảo mật trong Tử Vi AI</strong>
+        <button type="button" className="btn btn-ghost btn-sm" style={{ width:"auto" }} onClick={onClose}>Đóng</button>
+      </div>
+      {stripeError && <div className="err-box">{stripeError}</div>}
+      <div ref={mountRef} />
+    </div>;
+  }
+
+  function CheckoutScreen({ onBack, onPay, onRedeemCode, bankQr, refreshSession, onIdentityReady, onLogout, returnTo, isPaid = false, tuviProfiles = [], fengShuiProfiles = [], onOpenTuViProfile, onOpenTuVi, onOpenHouse, onOpenLand, notice = "" }) {
+    const [userView, setUserView] = useS(null);
+    const [fullName, setFullName] = useS("");
+    const [email, setEmail] = useS("");
+    const [password, setPassword] = useS("");
+    const [code, setCode] = useS("");
+    const [discountApplied, setDiscountApplied] = useS(false);
+    const [busy, setBusy] = useS("");
+    const [msg, setMsg] = useS("");
+    const [showStripe, setShowStripe] = useS(false);
+    const basePriceMinor = 999;
+    const finalPriceMinor = discountApplied ? 0 : basePriceMinor;
+
+    function snapshotUser(user) {
+      if (!user) { setUserView(null); return; }
+      const providerIds = (user.providerData || []).map(p => p.providerId);
+      setUserView({
+        uid: user.uid,
+        isAnonymous: user.isAnonymous,
+        displayName: user.displayName || "",
+        email: user.email || "",
+        emailVerified: Boolean(user.emailVerified),
+        providerIds,
+      });
+    }
+
+    useE(() => {
+      const auth = firebase.auth();
+      snapshotUser(auth.currentUser);
+      return auth.onAuthStateChanged(snapshotUser);
+    }, []);
+
+    function authMessage(err) {
+      const map = {
+        "auth/popup-closed-by-user": "Bạn đã đóng cửa sổ đăng nhập Google.",
+        "auth/popup-blocked": "Trình duyệt đang chặn cửa sổ Google. Hãy cho phép popup rồi thử lại.",
+        "auth/invalid-email": "Email không hợp lệ.",
+        "auth/weak-password": "Mật khẩu cần tối thiểu 6 ký tự.",
+        "auth/wrong-password": "Mật khẩu không đúng.",
+        "auth/user-not-found": "Không tìm thấy tài khoản này.",
+        "auth/invalid-credential": "Email hoặc mật khẩu không đúng, hoặc tài khoản này chỉ đăng nhập bằng Google.",
+        "auth/account-exists-with-different-credential": "Email này đã dùng một cách đăng nhập khác.",
+        "auth/operation-not-allowed": "Phương thức đăng nhập này chưa được bật trong Firebase.",
+        "auth/too-many-requests": "Thiết bị này tạm thời bị khóa do thử đăng nhập quá nhiều lần. Vui lòng thử lại sau ít phút, hoặc dùng email/mật khẩu bên dưới.",
+        "auth/missing-initial-state": "Trình duyệt (thường là Safari trên iPhone) đã chặn đăng nhập Google. Vui lòng dùng email/mật khẩu thay thế.",
+        "auth/web-storage-unsupported": "Trình duyệt này không hỗ trợ đăng nhập Google. Vui lòng dùng email/mật khẩu thay thế.",
+      };
+      return map[err?.code] || err?.message || "Không thể đăng nhập. Vui lòng thử lại.";
+    }
+
+    async function finishIdentity() {
+      const user = firebase.auth().currentUser;
+      await user?.reload();
+      await refreshSession();
+      const current = firebase.auth().currentUser;
+      snapshotUser(current);
+      if (current?.emailVerified) await onIdentityReady?.(current);
+    }
+
+    async function loginGoogle() {
+      setBusy("google"); setMsg("");
+      try {
+        const auth = firebase.auth();
+        await signInOrLinkGoogle(auth);
+        await syncFederatedProfile(auth.currentUser);
+        await finishIdentity();
+      } catch (err) { setMsg(authMessage(err)); }
+      finally { setBusy(""); }
+    }
+
+    async function requestVerification() {
+      let response = null;
+      try {
+        response = await fetch("/api/auth/send-verification", { method:"POST", credentials:"include" });
+      } catch (_) {}
+      if (!response?.ok && response?.status !== 429) {
+        const err = new Error("Không thể gửi email xác thực lúc này. Vui lòng thử lại sau.");
+        err.code = "email/send-failed";
+        throw err;
+      }
+    }
+
+    async function loginEmail(event) {
+      event.preventDefault();
+      if (!fullName.trim() || !email.trim() || password.length < 6) {
+        setMsg("Nhập họ tên, email và mật khẩu tối thiểu 6 ký tự.");
+        return;
+      }
+      setBusy("email"); setMsg("");
+      try {
+        const auth = firebase.auth();
+        const credential = firebase.auth.EmailAuthProvider.credential(email.trim(), password);
+        try {
+          await auth.currentUser.linkWithCredential(credential);
+        } catch (err) {
+          if (err.code === "auth/email-already-in-use" || err.code === "auth/credential-already-in-use") {
+            await auth.signInWithEmailAndPassword(email.trim(), password);
+          } else throw err;
+        }
+        if (!auth.currentUser.displayName && fullName.trim()) {
+          await auth.currentUser.updateProfile({ displayName: fullName.trim() });
+        }
+        await finishIdentity();
+        if (!auth.currentUser.emailVerified) {
+          await requestVerification();
+          setMsg("Đã gửi email xác thực. Bấm liên kết; Tử Vi AI sẽ tự xác thực và đưa bạn trở lại ứng dụng.");
+        }
+      } catch (err) { setMsg(authMessage(err)); }
+      finally { setBusy(""); }
+    }
+
+    async function resendVerificationFromAccount() {
+      setBusy("verify"); setMsg("");
+      try {
+        await requestVerification();
+        setMsg("Đã gửi email xác thực. Bấm liên kết trong email để tự động quay lại ứng dụng.");
+      } catch (err) { setMsg(authMessage(err)); }
+      finally { setBusy(""); }
+    }
+
+    async function logoutAccount() {
+      setBusy("logout"); setMsg("");
+      try {
+        await onLogout?.();
+        setFullName(""); setEmail(""); setPassword("");
+        setDiscountApplied(false); setCode("");
+        snapshotUser(firebase.auth().currentUser);
+        setMsg("Đã đăng xuất. Bạn có thể đăng nhập bằng tài khoản khác.");
+      } catch (err) {
+        setMsg("Chưa thể đăng xuất hoàn toàn. Vui lòng thử lại.");
+      } finally { setBusy(""); }
+    }
+
+    async function applyDiscount() {
+      const normalized = code.trim().toUpperCase();
+      if (!/^[A-Z0-9]{6}$/.test(normalized)) {
+        setMsg("Mã giảm giá phải gồm đúng 6 chữ cái hoặc chữ số.");
+        return;
+      }
+      setBusy("code"); setMsg("");
+      try {
+        const response = await fetch("/api/discount/resolve", {
+          method:"POST", headers:{ "Content-Type":"application/json" },
+          body:JSON.stringify({ code:normalized }),
+        });
+        if (!response.ok) throw new Error("Mã giảm giá không hợp lệ hoặc chưa được kích hoạt.");
+        setCode(normalized);
+        setDiscountApplied(true);
+        setShowStripe(false);
+        setMsg("Đã áp dụng mã. Giá cuối cùng đã được cập nhật.");
+      } catch (err) { setDiscountApplied(false); setMsg(err.message); }
+      finally { setBusy(""); }
+    }
+
+    async function completeFreeOrder() {
+      setBusy("redeem"); setMsg("");
+      const result = await onRedeemCode(code);
+      if (result?.error) setMsg(result.error);
+      setBusy("");
+    }
+
+    const identityReady = userView && !userView.isAnonymous;
+    const verified = identityReady && userView.emailVerified;
+    const providerLabel = userView?.providerIds?.includes("google.com") ? "Google"
+      : userView?.providerIds?.includes("password") ? "Email + mật khẩu" : "Ẩn danh";
+    const timeline = [
+      ["1", "Tài khoản", identityReady],
+      ["2", "Xác thực", verified],
+      ["3", "Ưu đãi", discountApplied],
+      ["4", "Thanh toán", false],
+    ];
+
+    return (
+      <div className="scene" style={{ paddingBottom:32 }}>
+        <button className="btn btn-ghost btn-sm" style={{ width:"auto", marginBottom:14 }} onClick={onBack}>← Quay lại</button>
+        <span className="kicker">{verified ? "Tài khoản Tử Vi AI" : "Checkout bảo mật"}</span>
+        <h2 className="display" style={{ fontSize:27, margin:"7px 0 16px" }}>{isPaid ? "Tài khoản của bạn" : verified ? "Tài Khoản Đã Xác Minh" : "Hoàn tất nâng cấp"}</h2>
+
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:5, marginBottom:18 }}>
+          {timeline.map(([number,label,done], index) => (
+            <div key={label} style={{ textAlign:"center", position:"relative" }}>
+              <div style={{ width:28, height:28, margin:"0 auto 5px", borderRadius:"50%", display:"grid", placeItems:"center", fontWeight:900,
+                background:done ? "#2d7c1d" : index === 0 && !identityReady ? "var(--gold)" : "var(--card-edge)", color:done ? "white" : "var(--ink)" }}>{done ? "✓" : number}</div>
+              <div style={{ fontSize:10, fontWeight:800, color:"var(--ink-soft)" }}>{label}</div>
+            </div>
+          ))}
+        </div>
+
+        <section className="card-cream" style={{ padding:16, marginBottom:14 }}>
+          <h3 style={{ margin:"0 0 10px", color:"var(--red)", fontFamily:"var(--font-display)" }}>1. Tài khoản thanh toán</h3>
+          {!identityReady ? <>
+            <button className="btn btn-primary" disabled={!!busy} onClick={loginGoogle}>
+              {busy === "google" ? "Đang kết nối…" : "Tiếp tục với Google"}
+            </button>
+            <div style={{ display:"flex", alignItems:"center", gap:9, margin:"13px 0", color:"var(--ink-soft)", fontSize:11 }}>
+              <span style={{ height:1, background:"var(--gold-line)", flex:1 }}/><span>HOẶC EMAIL BẤT KỲ</span><span style={{ height:1, background:"var(--gold-line)", flex:1 }}/>
+            </div>
+            <form onSubmit={loginEmail} style={{ display:"grid", gap:9 }}>
+              <input value={fullName} onChange={e=>setFullName(e.target.value)} placeholder="Họ và tên" />
+              <input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Email" />
+              <input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Mật khẩu (tối thiểu 6 ký tự)" />
+              <a href="/forgot-password/" style={{ fontSize:12, color:"var(--red)", textAlign:"right" }}>Quên mật khẩu?</a>
+              <button className="btn btn-gold" disabled={!!busy} type="submit">{busy === "email" ? "Đang xử lý…" : "Tiếp tục bằng email"}</button>
+            </form>
+          </> : <div style={{ display:"grid", gap:7, padding:12, border:"1px solid var(--gold-line)", borderRadius:9 }}>
+            <div><strong>Họ tên:</strong> {userView.displayName || "Chưa cung cấp"}</div>
+            <div><strong>Email:</strong> {userView.email}</div>
+            <div><strong>Đăng nhập:</strong> {providerLabel}</div>
+            <div><strong>Xác thực:</strong> <span style={{ color:verified ? "#2d7c1d" : "var(--red)", fontWeight:800 }}>{verified ? "Đã xác thực" : "Chưa xác thực"}</span></div>
+            {!verified && <button className="btn btn-gold btn-sm" disabled={!!busy} onClick={resendVerificationFromAccount}>{busy === "verify" ? "Đang gửi…" : "Gửi lại email xác thực"}</button>}
+            {verified && returnTo && <button className="btn btn-gold btn-sm" disabled={!!busy} onClick={() => onIdentityReady?.(firebase.auth().currentUser)}>Tiếp tục về Phong Thủy</button>}
+            <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={logoutAccount}
+              style={{ marginTop:4, borderColor:"var(--red)", color:"var(--red)" }}>
+              {busy === "logout" ? "Đang đăng xuất…" : "Đăng xuất"}
+            </button>
+          </div>}
+          {msg && <p className="note" style={{ margin:"10px 0 0", color:msg.includes("không") || msg.includes("chưa") ? "var(--red)" : "#2d6f22" }}>{msg}</p>}
+        </section>
+
+        {notice && <div style={{ padding:"11px 13px", margin:"-2px 0 14px", borderRadius:9,
+          background:"color-mix(in srgb,#2d7c1d 12%,transparent)", border:"1px solid #2d7c1d",
+          color:"#2d6f22", fontSize:12, fontWeight:700, lineHeight:1.5 }}>{notice}</div>}
+
+        {identityReady && <section className="card-cream" style={{ padding:16, marginBottom:14 }}>
+          <h3 style={{ margin:"0 0 12px", color:"var(--red)", fontFamily:"var(--font-display)" }}>Hồ Sơ</h3>
+          <div style={{ marginBottom:14 }}>
+            <strong style={{ display:"block", marginBottom:7 }}>Hồ Sơ Tử Vi</strong>
+            {tuviProfiles.length ? <div style={{ display:"grid", gap:7 }}>
+              {tuviProfiles.map(profile => <button type="button" key={profile.profileId} className="btn btn-ghost btn-sm" style={{ textAlign:"left", justifyContent:"flex-start" }} onClick={()=>onOpenTuViProfile?.(profile.profileId)}>{profile.displayName || 'Hồ Sơ Tử Vi'}</button>)}
+            </div> : <p className="note" style={{ margin:0 }}>Chưa có Hồ Sơ Tử Vi đã lưu.</p>}
+          </div>
+          <div style={{ marginBottom:16 }}>
+            <strong style={{ display:"block", marginBottom:7 }}>Hồ Sơ Phong Thủy</strong>
+            {fengShuiProfiles.length ? <div style={{ display:"grid", gap:7 }}>
+              {fengShuiProfiles.map(profile => <a key={profile.profileId} className="btn btn-ghost btn-sm" style={{ textAlign:"left", justifyContent:"flex-start", textDecoration:"none" }} href={`${profile.kind === 'house' ? '/phongthuynha/' : '/phongthuy/'}?profile=${encodeURIComponent(profile.profileId)}`}>{profile.displayName || (profile.kind === 'house' ? 'Hồ sơ Phong Thủy Nhà' : 'Hồ sơ Phong Thủy Đất')}</a>)}
+            </div> : <p className="note" style={{ margin:0 }}>Chưa có Hồ Sơ Phong Thủy đã lưu.</p>}
+          </div>
+
+          <div style={{ paddingTop:14, borderTop:"1px solid var(--gold-line)" }}>
+            <strong style={{ display:"block", marginBottom:4, color:"var(--red)" }}>
+              Tiếp tục khám phá Tử Vi AI
+            </strong>
+            <p className="note" style={{ margin:"0 0 10px" }}>
+              Chọn một phần để mở trực tiếp. Bạn có thể nâng cấp ở bên dưới khi cần.
+            </p>
+            <button type="button" className="btn btn-ghost" onClick={onOpenTuVi}
+              style={{ display:"grid", gap:2, textAlign:"left", justifyItems:"start", padding:"11px 13px", marginBottom:8 }}>
+              <span style={{ fontWeight:800 }}>✦ Tử Vi</span>
+              <span style={{ fontSize:10, color:"var(--ink-soft)", fontWeight:650 }}>Xem hồ sơ và 8 phần tóm lược</span>
+            </button>
+            <div style={{ display:"grid", gridTemplateColumns:"repeat(2,minmax(0,1fr))", gap:8 }}>
+              <button type="button" className="btn btn-ghost" onClick={onOpenHouse}
+                style={{ display:"grid", gap:2, textAlign:"left", justifyItems:"start", padding:"11px 10px", minWidth:0 }}>
+                <span style={{ fontWeight:800 }}>⌂ Phong Thủy Nhà</span>
+                <span style={{ fontSize:9, color:"var(--ink-soft)", fontWeight:650 }}>Phân tích hướng và bố trí</span>
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={onOpenLand}
+                style={{ display:"grid", gap:2, textAlign:"left", justifyItems:"start", padding:"11px 10px", minWidth:0 }}>
+                <span style={{ fontWeight:800 }}>▰ Phong Thủy Đất</span>
+                <span style={{ fontSize:9, color:"var(--ink-soft)", fontWeight:650 }}>Phân tích địa thế và hình đất</span>
+              </button>
+            </div>
+          </div>
+        </section>}
+
+        {isPaid ? (
+          <section className="card-cream" style={{ padding:16 }}>
+            <h3 style={{ margin:"0 0 8px", color:"#2d6f22", fontFamily:"var(--font-display)" }}>✓ Gói tháng đang hoạt động</h3>
+            <p className="note" style={{ margin:0 }}>Bạn có thể quay lại lá số để chọn một trong 8 phần hoặc xem toàn bộ luận giải. Không cần thanh toán lại.</p>
+          </section>
+        ) : <>
+        <section className="card-cream" style={{ padding:16, marginBottom:14, opacity:verified ? 1 : .55 }}>
+          <h3 style={{ margin:"0 0 10px", color:"var(--red)", fontFamily:"var(--font-display)" }}>2. Mã giảm giá</h3>
+          <p className="note" style={{ margin:"0 0 9px" }}>Chỉ áp dụng tại checkout. Giá cuối cùng cập nhật ngay.</p>
+          <div style={{ display:"flex", gap:8 }}>
+            <input disabled={!verified || !!busy} value={code} onChange={e=>{setCode(e.target.value.toUpperCase());setDiscountApplied(false)}} placeholder="NHẬP MÃ" maxLength={6} style={{ flex:1, minWidth:0 }} />
+            <button className="btn btn-gold btn-sm" style={{ width:"auto" }} disabled={!verified || !!busy || !code.trim()} onClick={applyDiscount}>{busy === "code" ? "…" : "Áp dụng"}</button>
+          </div>
+        </section>
+
+        <section className="card-cream" style={{ padding:16, opacity:verified ? 1 : .55 }}>
+          <h3 style={{ margin:"0 0 12px", color:"var(--red)", fontFamily:"var(--font-display)" }}>3. Tổng đơn hàng</h3>
+          <div style={{ display:"grid", gap:8, fontSize:13 }}>
+            <div style={{ display:"flex", justifyContent:"space-between" }}><span>Gói Tháng · Tử Vi + Phong Thủy</span><strong>$9.99</strong></div>
+            {discountApplied && <div style={{ display:"flex", justifyContent:"space-between", color:"#2d6f22" }}><span>Mã {code}</span><strong>−$9.99</strong></div>}
+            <div style={{ height:1, background:"var(--gold-line)" }}/>
+            <div style={{ display:"flex", justifyContent:"space-between", fontSize:18, color:"var(--red)" }}><strong>Giá cuối cùng</strong><strong>${(finalPriceMinor/100).toFixed(2)}</strong></div>
+          </div>
+          {verified && finalPriceMinor === 0 ? (
+            <button className="btn btn-primary" style={{ marginTop:14 }} disabled={!!busy} onClick={completeFreeOrder}>{busy === "redeem" ? "Đang hoàn tất…" : "Hoàn tất đơn hàng · $0.00"}</button>
+          ) : (
+            <div style={{ display:"grid", gap:9, marginTop:14 }}>
+              <button className="btn btn-primary" disabled={!verified || !!busy} onClick={()=>setShowStripe(true)}>Thanh toán thẻ tại đây · $9.99/tháng</button>
+              <button className="btn btn-ghost btn-sm" disabled={!verified || !!busy} onClick={()=>onPay("zalopay")}>ZaloPay</button>
+              <button className="btn btn-gold btn-sm" disabled={!verified || !!busy} onClick={()=>onPay("bankqr")}>Chuyển khoản QR</button>
+            </div>
+          )}
+          {bankQr && <div style={{ marginTop:14, textAlign:"center" }}>
+            <img src={bankQr.qrImageUrl} alt="QR chuyển khoản" style={{ width:"100%", maxWidth:240, borderRadius:8 }} />
+            <p className="note">Nội dung: <strong>{bankQr.bankRefCode}</strong><br/>{bankQr.bank?.bankCode} · {bankQr.bank?.accountNumber}</p>
+          </div>}
+          {showStripe && finalPriceMinor > 0 && <StripeEmbeddedCheckout createSession={() => onPay("stripe")} onClose={() => setShowStripe(false)} />}
+        </section>
+        </>}
+      </div>
+    );
+  }
+
   function App() {
     const [screen, setScreen] = useS("home");
     const [birth, setBirth] = useS({ date:null, hour:null, gender:null });
     const [ziweiData, setZiweiData] = useS(null);
     const [readingText, setReadingText] = useS("");
+    const [readingSource, setReadingSource] = useS(null);
+    const [readingBundle, setReadingBundle] = useS(null);
+    const [readingView, setReadingView] = useS("selected");
+    const [isPaidUser, setIsPaidUser] = useS(false);
     const [infoLoading, setInfoLoading] = useS(false);
     const [error, setError] = useS("");
+    const [notice, setNotice] = useS("");
     // Compat state
     const [compat1, setCompat1] = useS({ date:null, hour:null, gender:"male" });
     const [compat2, setCompat2] = useS({ date:null, hour:null, gender:"female" });
     const [compatResult, setCompatResult] = useS(null);
     const [compatLoading, setCompatLoading] = useS(false);
-    const [sessionReady, setSessionReady] = useS(localStorage.getItem("tuvi_sessionReady") === "1");
+    // Never treat a persisted UI flag as proof that the HttpOnly cookie exists.
+    // Bootstrap below validates Firebase and creates the backend session first.
+    const [sessionReady, setSessionReady] = useS(false);
     const [sessionTokenInput, setSessionTokenInput] = useS("");
     const [firebaseUidInput, setFirebaseUidInput] = useS(localStorage.getItem("tuvi_firebaseUid") || "");
     const [currentQuestion, setCurrentQuestion] = useS(null);
+    // Which qId (if any) is this profile's already-claimed free question.
+    // Lets ChartScreen show the other 7 as "Tóm tắt" immediately, instead of
+    // looking identical to the claimed one until clicked and rejected.
+    const [claimedFreeQId, setClaimedFreeQId] = useS(null);
+    // English rollout in progress — see T dictionary above for exact scope.
+    // Persisted so the choice survives reloads; 'vi' stays the default.
+    const [lang, setLang] = useS(() => {
+      try { return localStorage.getItem("tuvi_lang") || "vi"; } catch (_) { return "vi"; }
+    });
+    useE(() => { try { localStorage.setItem("tuvi_lang", lang); } catch (_) {} }, [lang]);
+    const [freeAnswerGateOpen, setFreeAnswerGateOpen] = useS(false);
+    const pendingFreeQuestionRef = useR(null);
     const [bankQr, setBankQr] = useS(null);
-    const palmRef = useR("");
-    const faceRef = useR("");
+    const [checkoutProductId, setCheckoutProductId] = useS("tuviai.bundle.monthly");
+    // ?promo=RENEW20OFF on a renewal-reminder email link — read once on load,
+    // then stripped from the URL bar (same pattern as ?payment=success below).
+    const [pendingPromoCode, setPendingPromoCode] = useS(() => {
+      try { return new URLSearchParams(location.search).get("promo") || ""; } catch (_) { return ""; }
+    });
+    useE(() => {
+      if (!pendingPromoCode) return;
+      const params = new URLSearchParams(location.search);
+      params.delete("promo");
+      const rest = params.toString();
+      window.history.replaceState({}, '', '/app' + (rest ? `?${rest}` : ''));
+      setNotice(`🎁 Mã ${pendingPromoCode} sẽ được áp dụng khi bạn thanh toán qua Stripe.`);
+    }, []);
+    const checkoutBackRef = useR("reading");
+    const checkoutConfirmedRef = useR(null);
+    const accountReturnToRef = useR("");
+    // Multi-profile support: the active bundle includes 10 full profiles/month.
+    // selectedProfileId defaults to the legacy PROFILE_ID ("current") so existing
+    // single-profile users are unaffected until they explicitly create another.
+    const [profiles, setProfiles] = useS([]);
+    const [fengShuiProfiles, setFengShuiProfiles] = useS([]);
+    const [selectedProfileId, setSelectedProfileId] = useS(PROFILE_ID);
+    const originalProfileRef = useR(null);
+    const [creatingAdditionalProfile, setCreatingAdditionalProfile] = useS(false);
+    const palmRef = useR(null);
+    const faceRef = useR(null);
     const janovaRef = useR(null);
     const userId = useR(localStorage.getItem("tuvi_firebaseUid") || localStorage.getItem("tuvi_userId") || "u_" + Date.now());
     const isDev = new URLSearchParams(location.search).get("dev") === "1";
 
-    // Handle checkout return. Unlock is checked by retrying the selected paid question.
+    async function refreshPaidStatus() {
+      if (!sessionReady) return false;
+      const checks = await Promise.all(['tuvi','tuvi_answers'].map(async key => {
+        try {
+          const response = await fetch(`/api/subscriptions/${key}/status`, { credentials:'include' });
+          return response.ok ? (await response.json()).isActive === true : false;
+        } catch (_) { return false; }
+      }));
+      const active = checks.some(Boolean);
+      setIsPaidUser(active);
+      return active;
+    }
+
+    useE(() => { if (sessionReady) refreshPaidStatus(); }, [sessionReady]);
+
+    // Embedded Checkout may return before the webhook write is visible. Poll
+    // briefly, then land on the eight-preview index once paid status is active.
     useE(() => {
       const params = new URLSearchParams(location.search);
-      if (params.get("payment") !== "success") return;
-      window.history.replaceState({}, '', '/app');
-      setReadingText("");
-      setBankQr(null);
-      setError("Thanh toán đã quay lại ứng dụng. Hãy bấm lại câu hỏi đã mở khóa để kiểm tra quyền truy cập.");
-      setScreen("chart");
-      return;
-    }, []);
+      if (params.get("payment") !== "success" || !sessionReady) return;
+      let cancelled = false;
+      (async () => {
+        for (let attempt = 0; attempt < 12 && !cancelled; attempt += 1) {
+          if (await refreshPaidStatus()) {
+            window.history.replaceState({}, '', '/app/');
+            setReadingText(""); setReadingBundle(null); setReadingView("selected");
+            setBankQr(null); setError("");
+            setNotice("✅ Thanh toán thành công. Chọn một phần để đọc hoặc mục 9 để xem toàn bộ.");
+            setScreen("chart");
+            return;
+          }
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        }
+        if (!cancelled) setError("Thanh toán đã hoàn tất nhưng quyền đang cập nhật. Vui lòng thử lại sau ít phút.");
+      })();
+      return () => { cancelled = true; };
+    }, [sessionReady]);
 
-    // canh index → birth hour (0-23)
+    // canh index → birth hour (0-23), and its inverse for reconstructing
+    // birth state from a stored profile's raw birthHour.
     function canhToHour(i) { return i === 0 ? 23 : i * 2 - 1; }
+    function hourToCanh(h) { return h === 23 ? 0 : Math.round((h + 1) / 2); }
+
+    async function loadProfiles() {
+      try {
+        const res = await fetch(`/api/users/${userId.current}/profiles`, { credentials: "include" });
+        const json = await res.json();
+        setProfiles(json.profiles || []);
+      } catch (e) { /* non-critical — profile switcher just stays empty */ }
+    }
+
+    async function loadFengShuiProfiles() {
+      try {
+        const res = await fetch(`/api/users/${userId.current}/feng-shui-profiles`, { credentials:"include" });
+        const json = await res.json();
+        setFengShuiProfiles(res.ok ? (json.profiles || []) : []);
+      } catch (_) { setFengShuiProfiles([]); }
+    }
+
+    useE(() => { if (sessionReady) { loadProfiles(); loadFengShuiProfiles(); } }, [sessionReady]);
+
+    function profileToBirthState(p) {
+      const [y, m, d] = String(p.birthday || "").split("-").map(Number);
+      return {
+        date: (y && m && d) ? { y, m, d } : null,
+        hour: p.birthHour != null ? hourToCanh(p.birthHour) : null,
+        gender: p.gender || null,
+      };
+    }
+
+    function selectProfile(profileId) {
+      setReadingBundle(null);
+      setReadingView("selected");
+      if (selectedProfileId === PROFILE_ID && profileId !== PROFILE_ID && !originalProfileRef.current) {
+        originalProfileRef.current = { birth, ziweiData };
+      }
+      setSelectedProfileId(profileId);
+      if (profileId === PROFILE_ID) {
+        if (originalProfileRef.current) {
+          setBirth(originalProfileRef.current.birth);
+          setZiweiData(originalProfileRef.current.ziweiData);
+        } else {
+          const storedCurrent = profiles.find(profile => profile.profileId === PROFILE_ID);
+          if (storedCurrent) {
+            setBirth(profileToBirthState(storedCurrent));
+            if (storedCurrent.ziweiData) setZiweiData(storedCurrent.ziweiData);
+          }
+        }
+        return;
+      }
+      const p = profiles.find(x => x.profileId === profileId);
+      if (p) {
+        setBirth(profileToBirthState(p));
+        if (p.ziweiData) setZiweiData(p.ziweiData);
+      }
+    }
+
+    async function startNewProfile() {
+      const checks = await Promise.all(['tuvi','tuvi_answers'].map(async key => {
+        try {
+          const r = await fetch(`/api/subscriptions/${key}/status`, { credentials:'include' });
+          return r.ok ? await r.json() : null;
+        } catch (_) { return null; }
+      }));
+      const active = checks.find(x => x?.isActive && x.usageThisPeriod < x.quotaLimit);
+      if (!active) {
+        openCheckout("tuviai.bundle.monthly");
+        return;
+      }
+      if (selectedProfileId === PROFILE_ID && !originalProfileRef.current) {
+        originalProfileRef.current = { birth, ziweiData };
+      }
+      setReadingBundle(null);
+      setReadingView("selected");
+      setCreatingAdditionalProfile(true);
+    }
+
+    async function submitNewProfile(body) {
+      try {
+        const res = await fetch(`/api/users/${userId.current}/profiles`, {
+          method: "POST", credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const json = await res.json();
+        if (!json.ok) throw new Error(json.error || "Tạo hồ sơ thất bại");
+        setSelectedProfileId(json.profileId);
+        await loadProfiles();
+        setScreen("chart");
+      } catch (e) { setError("Tạo hồ sơ: " + e.message); }
+    }
+
+    async function signInWithFirebase(idToken, uid) {
+      await apiJson("/api/auth/session", { idToken });
+      localStorage.setItem("tuvi_sessionReady", "1");
+      localStorage.setItem("tuvi_firebaseUid", uid);
+      userId.current = uid;
+      setSessionReady(true);
+      setError("");
+    }
+
+    // Firebase must be initialized on every page load. `sessionReady` only says
+    // a backend cookie was created previously; it does not create Firebase's
+    // in-memory DEFAULT app after a reload.
+    useE(() => {
+      if (isDev) return;
+      (async () => {
+        try {
+          const cfgRes = await fetch("/api/config/firebase");
+          if (!cfgRes.ok) throw new Error("FIREBASE_WEB_CONFIG_NOT_SET");
+          const cfg = await cfgRes.json();
+          if (!firebase.apps.length) firebase.initializeApp(cfg);
+          // Activate App Check only when the server says it's configured —
+          // scripted API abuse then needs a valid reCAPTCHA v3 token too.
+          if (cfg.appCheckSiteKey && firebase.appCheck && !window.__appCheckActive) {
+            try {
+              firebase.appCheck().activate(cfg.appCheckSiteKey, true);
+              window.__appCheckActive = true;
+            } catch (e) { console.warn("App Check activate failed:", e.message || e); }
+          }
+          // localStorage is only a UI hint; the HttpOnly __session cookie may
+          // have expired or belong to another origin (production vs localhost).
+          // Restore Firebase's persisted user first, then always mint a fresh
+          // backend session for this page load so a stale flag can never cause
+          // MISSING_SESSION.
+          const auth = firebase.auth();
+          const restoredUser = await new Promise(resolve => {
+            let unsubscribe = () => {};
+            unsubscribe = auth.onAuthStateChanged(user => {
+              unsubscribe();
+              resolve(user);
+            });
+          });
+          const user = restoredUser || (await auth.signInAnonymously()).user;
+          const idToken = await user.getIdToken();
+          await signInWithFirebase(idToken, user.uid);
+        } catch (e) {
+          setError("Khong the dang nhap tu dong: " + (e.message || e));
+        }
+      })();
+    }, []);
 
     async function handleSessionLogin() {
       const idToken = sessionTokenInput.trim();
@@ -1480,12 +2843,7 @@
         return;
       }
       try {
-        await apiJson("/api/auth/session", { idToken });
-        localStorage.setItem("tuvi_sessionReady", "1");
-        localStorage.setItem("tuvi_firebaseUid", firebaseUid);
-        userId.current = firebaseUid;
-        setSessionReady(true);
-        setError("");
+        await signInWithFirebase(idToken, firebaseUid);
       } catch (e) {
         setError(explainApiError(e));
       }
@@ -1495,8 +2853,21 @@
       try {
         await fetch("/api/auth/session", { method:"DELETE", credentials:"include" });
       } catch (_) {}
+      try { await firebase.auth().signOut(); } catch (_) {}
       localStorage.removeItem("tuvi_sessionReady");
       setSessionReady(false);
+      setIsPaidUser(false);
+      // Keep the combined sign-in/register form usable immediately after
+      // logout. A fresh anonymous user can be linked to a new email account;
+      // existing credentials still switch through the recovery branch above.
+      try {
+        const anonymousUser = (await firebase.auth().signInAnonymously()).user;
+        const idToken = await anonymousUser.getIdToken(true);
+        await signInWithFirebase(idToken, anonymousUser.uid);
+      } catch (_) {
+        // loginEmail also handles a genuinely null currentUser, so logout is
+        // still recoverable if anonymous sign-in is temporarily unavailable.
+      }
     }
 
     async function handleInfoSubmit(birthOverride) {
@@ -1504,19 +2875,47 @@
       if (!bd.date || bd.hour == null || !bd.gender) return;
       const birthday = `${bd.date.y}-${pad(bd.date.m)}-${pad(bd.date.d)}`;
       const birthHour = canhToHour(bd.hour);
+      const zodiac = ['Tý','Sửu','Dần','Mão','Thìn','Tỵ','Ngọ','Mùi','Thân','Dậu','Tuất','Hợi'][((bd.date.y - 4) % 12 + 12) % 12];
+      const displayName = `${bd.gender === 'female' ? 'Nữ' : 'Nam'}-Tuổi ${zodiac} ${bd.date.d}/${bd.date.m}/${bd.date.y}`;
+      setBirth(bd);
       setInfoLoading(true); setError("");
       try {
         const res = await fetch(`/api/astro/ziwei?birthday=${birthday}&birthHour=${birthHour}&gender=${bd.gender}`);
         const json = await res.json();
         if (!json.success) throw new Error(json.message);
         setZiweiData(json.data);
-        fetch(`/api/users/${userId.current}/profile`, {
-          method:"POST", headers:{"Content-Type":"application/json"}, credentials:"include",
-          body: JSON.stringify({ birthday, birthHour, gender:bd.gender, ziweiData:json.data,
-            handFeatures:{captured:!!palmRef.current}, faceFeatures:{captured:!!faceRef.current},
-            janovaRawOutput: janovaRef.current,
-            accountType:"anonymous", authProvider:"anonymous" })
-        }).catch(()=>{});
+
+        const profileBody = { birthday, birthHour, gender:bd.gender, displayName, ziweiData:json.data,
+          handFeatures:palmRef.current || {captured:false}, faceFeatures:faceRef.current || {captured:false},
+          janovaRawOutput: janovaRef.current,
+          accountType:"anonymous", authProvider:"anonymous" };
+
+        if (creatingAdditionalProfile) {
+          const pRes = await fetch(`/api/users/${userId.current}/profiles`, {
+            method:"POST", headers:{"Content-Type":"application/json"}, credentials:"include",
+            body: JSON.stringify(profileBody),
+          });
+          const pJson = await pRes.json();
+          if (pRes.status === 403) {
+            // No quota left — open the active 10-profile bundle and auto-retry
+            // creating THIS profile once payment is confirmed. profileBody is
+            // captured directly by the closure (not via React state) so the
+            // retry — which fires from a setInterval callback several seconds
+            // and several renders later — always uses the right data instead
+            // of a stale state snapshot.
+            await handleBankQr("tuviai.bundle.monthly", () => submitNewProfile(profileBody));
+            return;
+          }
+          if (!pJson.ok) throw new Error(pJson.error || "Tạo hồ sơ thất bại");
+          setSelectedProfileId(pJson.profileId);
+          await loadProfiles();
+          setCreatingAdditionalProfile(false);
+        } else {
+          fetch(`/api/users/${userId.current}/profile`, {
+            method:"POST", headers:{"Content-Type":"application/json"}, credentials:"include",
+            body: JSON.stringify(profileBody)
+          }).catch(()=>{});
+        }
         setScreen("chart");
       } catch (e) {
         setError("Lỗi lập lá số: " + e.message);
@@ -1527,29 +2926,89 @@
       return handleQuestion(PRESET_QUESTIONS[0]);
     }
 
-    async function handleQuestion(q) {
+    async function handleQuestion(q, requestedView = "selected") {
       if (!q) return;
       setCurrentQuestion(q);
+      setReadingView(requestedView);
       setBankQr(null);
-      setScreen("loading"); setError("");
+      // Once the paid bundle is in memory, topic navigation is entirely local:
+      // no second DeepSeek call and no loading screen for the other seven.
+      if (requestedView === "selected" && isPaidUser && readingBundle?.[q.qId]) {
+        setReadingText(readingBundle[q.qId]);
+        setReadingSource("paid");
+        setError(""); setNotice("");
+        setScreen("reading");
+        return;
+      }
+      setScreen("loading"); setError(""); setNotice("");
       try {
-        const path = q.free
-          ? `/api/profiles/${PROFILE_ID}/free-answer`
-          : `/api/profiles/${PROFILE_ID}/question-answer`;
-        const json = await apiJson(path, { qId: q.qId });
+        let json;
+        let answerSource = "free";
+        try {
+          // Subscribers go straight to the profile-bundle route. Trying the
+          // free slot first would incorrectly show only one section to a paid
+          // user whose account had not used its free reading yet.
+          const hasPaidPlan = isPaidUser || await refreshPaidStatus();
+          if (hasPaidPlan) {
+            json = await apiJson(`/api/profiles/${selectedProfileId}/question-answer`, { qId:q.qId, lang });
+            answerSource = json.source || "paid";
+          } else {
+          // Every profile may choose any ONE of the eight topics as its free
+          // reading. The backend locks that first choice and returns it from
+          // cache on later visits, so it remains readable without another AI call.
+            json = await apiJson(`/api/profiles/${selectedProfileId}/free-answer`, { qId: q.qId, lang });
+            setClaimedFreeQId(q.qId);
+          }
+        } catch (freeError) {
+          const freeCode = freeError?.body?.error;
+          if (freeCode === "EMAIL_VERIFICATION_REQUIRED") {
+            // Anonymous session — the free answer requires a verified Google
+            // identity first. Remember which question was wanted, show the
+            // gate, and handleFreeAnswerVerified() retries this exact
+            // question once sign-in succeeds.
+            pendingFreeQuestionRef.current = q;
+            setFreeAnswerGateOpen(true);
+            setScreen("chart");
+            return;
+          }
+          if (freeCode !== "WRONG_QUESTION"
+              && freeCode !== "FREE_ANSWER_ALREADY_USED"
+              && freeCode !== "FREE_ANSWER_IP_LIMIT") throw freeError;
+          // A different free topic was already chosen (this profile or, for
+          // FREE_ANSWER_ALREADY_USED, anywhere on this account). Paid users
+          // continue to the full-answer route; unpaid users get the preview.
+          if (freeCode === "WRONG_QUESTION" && freeError.body?.lockedQId) {
+            setClaimedFreeQId(freeError.body.lockedQId);
+          }
+          json = await apiJson(`/api/profiles/${selectedProfileId}/question-answer`, { qId: q.qId, lang });
+          answerSource = json.source || "paid";
+        }
         if (json.status === "processing") {
-          setError("Cau tra loi dang duoc xu ly. Vui long thu lai sau vai giay.");
-          setScreen("chart");
+          setNotice(lang === "en" ? "Preparing all 8 sections…" : "Đang chuẩn bị trọn bộ 8 phần…");
+          setTimeout(() => handleQuestion(q, requestedView), Math.max(3, Number(json.retryAfter) || 3) * 1000);
           return;
         }
         const text = json.answer?.text || "";
         setReadingText(text);
+        setReadingSource(json.source || answerSource);
+        if ((json.source || answerSource) === "paid") {
+          try {
+            const bundleRes = await fetch(`/api/profiles/${selectedProfileId}/reading-bundle`, { credentials:"include" });
+            if (bundleRes.ok) {
+              const bundleJson = await bundleRes.json();
+              setReadingBundle(bundleJson.answers || null);
+            }
+          } catch (_) {}
+        } else {
+          setReadingBundle(null);
+        }
         try { localStorage.setItem("tuvi_explore_data", JSON.stringify({ fullReading: text })); } catch(_) {}
         setScreen("reading");
       } catch (e) {
         const code = e?.body?.error;
-        if (!q.free && (code === "ENTITLEMENT_REQUIRED" || code === "ENTITLEMENT_EXPIRED" || code === "ENTITLEMENT_NOT_YET_VALID")) {
+        if (code === "ENTITLEMENT_REQUIRED" || code === "ENTITLEMENT_EXPIRED" || code === "ENTITLEMENT_NOT_YET_VALID") {
           setReadingText("");
+          setReadingSource("preview");
           setScreen("reading");
           return;
         }
@@ -1558,27 +3017,176 @@
       }
     }
 
-    async function handleStripe() {
-      try {
-        const json = await apiJson("/api/checkout/stripe/session", { profileId: PROFILE_ID });
-        window.location.href = json.url;
-      } catch (e) { setError("Stripe: " + explainApiError(e)); }
+    async function handleFullReading() {
+      if (readingBundle && Object.keys(readingBundle).length === PRESET_QUESTIONS.length) {
+        setReadingView("all");
+        setReadingSource("paid");
+        setScreen("reading");
+        return;
+      }
+      await handleQuestion(PRESET_QUESTIONS[0], "all");
+    }
+
+    // productId defaults to the original per-profile one-time unlock (unchanged
+    // existing behavior, /api/checkout/stripe/session). Pass "tuvi.monthly" to
+    // buy the real auto-renewing Stripe Subscription instead
+    // (/api/checkout/stripe/subscription) — confirmation happens via redirect
+    // back to ?payment=success, same as the existing one-time flow, not via
+    // polling like handleBankQr's subscription path.
+    function openCheckout(productId = "tuviai.bundle.monthly", onConfirmed = null) {
+      checkoutBackRef.current = screen === "checkout" ? "reading" : screen;
+      checkoutConfirmedRef.current = onConfirmed;
+      setCheckoutProductId(productId);
+      setBankQr(null);
+      setError("");
+      setScreen("checkout");
+    }
+
+    async function handleStripe(productId = "tuviai.bundle.monthly") {
+      openCheckout(productId);
+    }
+
+    async function runStripeCheckout(productId = "tuviai.bundle.monthly") {
+      const isSubscription = productId !== "tuvi.questions.full";
+      const endpoint = isSubscription ? "/api/checkout/stripe/subscription" : "/api/checkout/stripe/session";
+      const body     = isSubscription
+        ? { productId, ...(pendingPromoCode ? { promoCode: pendingPromoCode } : {}) }
+        : { profileId: selectedProfileId };
+      const json = await apiJson(endpoint, body);
+      if (!isSubscription && json.url) window.location.href = json.url;
+      return json;
     }
 
     async function handleZaloPay() {
-      try {
-        const json = await apiJson("/api/checkout/zalopay/order", { profileId: PROFILE_ID });
-        window.location.href = json.orderUrl;
-      } catch (e) { setError("ZaloPay: " + explainApiError(e)); }
+      openCheckout("tuviai.bundle.monthly");
     }
 
-    async function handleBankQr() {
+    async function runZaloPayCheckout() {
       try {
-        const json = await apiJson("/api/checkout/bank-qr/order", { profileId: PROFILE_ID });
+        const json = await apiJson("/api/checkout/zalopay/order", { profileId: selectedProfileId });
+        window.location.href = json.orderUrl;
+      } catch (e) {
+        setError("ZaloPay: " + explainApiError(e));
+      }
+    }
+
+    // Recreate the server-side session for whoever firebase.auth() currently
+    // holds. EmailVerifyModal calls this after linking/sign-in because its
+    // account-recovery path (signInWithEmailAndPassword) can switch to a
+    // different uid — the __session cookie must follow it or every
+    // cookie-authed call keeps acting on the stale anonymous account.
+    async function refreshFirebaseSession() {
+      const user = firebase.auth().currentUser;
+      if (!user) return;
+      const idToken = await user.getIdToken(true);
+      await signInWithFirebase(idToken, user.uid);
+    }
+
+    async function handleCheckoutIdentityReady() {
+      await loadProfiles();
+      const target = accountReturnToRef.current;
+      if (target && target.startsWith("/") && !target.startsWith("//")) {
+        accountReturnToRef.current = "";
+        window.location.assign(target);
+        return;
+      }
+      setNotice("✅ Tài khoản đã được khôi phục trên thiết bị này.");
+    }
+
+    // Standalone Phong Thủy pages send users here when a paid entitlement
+    // needs to be restored. Keep the return target same-origin only.
+    useE(() => {
+      function handleVerifiedInAnotherTab(event) {
+        if (event.key !== "tuvi_email_verified_at" || !event.newValue) return;
+        window.location.assign("/app/?account=1&emailVerified=1");
+      }
+      window.addEventListener("storage", handleVerifiedInAnotherTab);
+      return () => window.removeEventListener("storage", handleVerifiedInAnotherTab);
+    }, []);
+
+    useE(() => {
+      if (!sessionReady) return;
+      const params = new URLSearchParams(location.search);
+      if (params.get("account") !== "1") return;
+      const returnedFromVerification = params.get("emailVerified") === "1";
+      const requestedReturn = params.get("returnTo") || "";
+      accountReturnToRef.current = requestedReturn.startsWith("/") && !requestedReturn.startsWith("//")
+        ? requestedReturn
+        : "";
+      params.delete("account");
+      params.delete("returnTo");
+      params.delete("emailVerified");
+      const rest = params.toString();
+      window.history.replaceState({}, "", "/app/" + (rest ? `?${rest}` : ""));
+      checkoutBackRef.current = "home";
+      checkoutConfirmedRef.current = null;
+      setCheckoutProductId("tuviai.bundle.monthly");
+      setBankQr(null);
+      setError("");
+      if (returnedFromVerification) setNotice("✅ Email đã được xác thực. Bạn có thể tiếp tục sử dụng Tử Vi AI.");
+      setScreen("checkout");
+    }, [sessionReady]);
+
+    async function handleFreeAnswerVerified() {
+      // linkWithPopup keeps the uid, but the recovery branch inside
+      // FreeAnswerLoginGate (existing-account reuse) can switch to a
+      // different uid — recreate __session either way before retrying.
+      await refreshFirebaseSession();
+      // Existing-account recovery can switch away from the anonymous UID
+      // that owned profiles/current. Recreate the visible profile under the
+      // verified UID before retrying call 2, otherwise ownership fails after
+      // a perfectly successful login.
+      if (selectedProfileId === PROFILE_ID && birth.date && ziweiData) {
+        const birthday = `${birth.date.y}-${pad(birth.date.m)}-${pad(birth.date.d)}`;
+        await fetch(`/api/users/${userId.current}/profile`, {
+          method:'POST', credentials:'include', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({ birthday, birthHour:canhToHour(birth.hour), gender:birth.gender, ziweiData,
+            handFeatures:palmRef.current || {captured:false}, faceFeatures:faceRef.current || {captured:false},
+            janovaRawOutput:janovaRef.current, accountType:'registered' }),
+        });
+      }
+      setFreeAnswerGateOpen(false);
+      const q = pendingFreeQuestionRef.current;
+      pendingFreeQuestionRef.current = null;
+      if (q) await handleQuestion(q);
+    }
+
+    // productId defaults to the original per-profile unlock (unchanged existing
+    // behavior). Pass "tuvi.monthly" + onConfirmed to buy/renew the subscription
+    // that gates additional-profile creation — onConfirmed fires once polling
+    // detects the SePay webhook confirmed payment and quota is available.
+    async function handleBankQr(productId = "tuviai.bundle.monthly", onConfirmed = null) {
+      openCheckout(productId, onConfirmed);
+    }
+
+    async function runBankQrOrder(productId, onConfirmed) {
+      try {
+        const json = await apiJson("/api/checkout/bank-qr/order", { profileId: selectedProfileId, productId });
         setBankQr(json);
-        setReadingText("");
-        setScreen("reading");
-      } catch (e) { setError("Bank QR: " + explainApiError(e)); }
+        setScreen("checkout");
+        if (onConfirmed) pollTuviSubscription(onConfirmed);
+      } catch (e) {
+        setError("Bank QR: " + explainApiError(e));
+      }
+    }
+
+    async function handleCheckoutPay(gateway) {
+      if (gateway === "stripe") return runStripeCheckout(checkoutProductId);
+      if (gateway === "zalopay") return runZaloPayCheckout();
+      return runBankQrOrder(checkoutProductId, checkoutConfirmedRef.current);
+    }
+
+    function pollTuviSubscription(onConfirmed) {
+      const timer = setInterval(async () => {
+        try {
+          const res = await fetch("/api/subscriptions/tuvi/status", { credentials: "include" });
+          const json = await res.json();
+          if (json.isActive && json.usageThisPeriod < json.quotaLimit) {
+            clearInterval(timer);
+            onConfirmed();
+          }
+        } catch (e) { /* keep polling */ }
+      }, 4000);
     }
 
     async function handleOfferCode(code) {
@@ -1587,23 +3195,35 @@
         const res = await fetch("/api/checkout/promo", {
           method:"POST", headers:{"Content-Type":"application/json"},
           credentials:"include",
-          body: JSON.stringify({ profileId: PROFILE_ID, code })
+          body: JSON.stringify({ profileId: selectedProfileId, code })
         });
         const json = await res.json();
-        if (json.status !== "redeemed") return { error: json.error || "PROMO_ERROR" };
-        if (currentQuestion) await handleQuestion(currentQuestion);
+        if (json.status !== "redeemed") {
+          const PROMO_ERR_VI = {
+            PROMO_NOT_FOUND: "Mã không đúng.",
+            PROMO_DISABLED: "Mã đã bị khóa.",
+            PROMO_EXPIRED: "Mã đã hết hạn.",
+            PROMO_EXHAUSTED: "Mã đã hết lượt dùng.",
+            PROMO_USER_LIMIT_EXCEEDED: "Bạn đã dùng hết lượt của mã này.",
+          };
+          return { error: PROMO_ERR_VI[json.error] || json.error || "PROMO_ERROR" };
+        }
+        setIsPaidUser(true);
+        setReadingText(""); setReadingBundle(null); setReadingView("selected");
+        setNotice("✅ Mã đã được xác nhận. Chọn một phần để đọc hoặc mục 9 để xem toàn bộ.");
+        setScreen("chart");
         return { success: true };
       } catch(e) { return { error: "Lỗi kết nối: " + e.message }; }
     }
 
     function devSkip() {
-      palmRef.current = "mock"; faceRef.current = "mock";
+      palmRef.current = {captured:true, devMock:true}; faceRef.current = {captured:true, devMock:true};
       if (screen === "palm") setScreen("face");
       else if (screen === "face") setScreen("info");
     }
 
     async function devAutoFill() {
-      palmRef.current = "mock"; faceRef.current = "mock";
+      palmRef.current = {captured:true, devMock:true}; faceRef.current = {captured:true, devMock:true};
       const devBirth = { date:{d:15,m:5,y:1990}, hour:4, gender:"male" };
       setBirth(devBirth);
       setScreen("info");
@@ -1617,11 +3237,9 @@
       }
       setCompatLoading(true); setScreen("compat-loading"); setError("");
       try {
-        const res = await fetch("/api/compatibility/analyze", {
-          method:"POST", headers:{"Content-Type":"application/json"},
-          body: JSON.stringify({ person1: toApiPerson(compat1), person2: toApiPerson(compat2) })
-        });
-        const json = await res.json();
+        // apiJson (not a bare fetch) — attaches credentials + the App Check
+        // header this route requires (backend/server.js's appCheckGuard).
+        const json = await apiJson("/api/compatibility/analyze", { person1: toApiPerson(compat1), person2: toApiPerson(compat2) });
         if (!json.success) throw new Error(json.message);
         setCompatResult(json.data);
         setScreen("compat-result");
@@ -1631,15 +3249,46 @@
       } finally { setCompatLoading(false); }
     }
 
-    function handleFaceCapture(b64) {
-      faceRef.current = b64;
-      fetch("/api/janova/face-read", {
-        method:"POST", headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({ imageBase64: b64 })
-      })
-      .then(r => r.json())
-      .then(data => { janovaRef.current = data.janovaRawOutput || null; })
-      .catch(()=>{});
+    // Rejection reasons from the server's OpenCV pre-gate (free, before the
+    // paid GPT Vision call) — mapped to actionable Vietnamese so the retry
+    // screen tells the user exactly what to fix.
+    const SCAN_REJECT_VI = {
+      TOO_DARK:         "Ảnh quá tối — hãy chụp ở nơi đủ sáng.",
+      TOO_BRIGHT:       "Ảnh bị cháy sáng — tránh nguồn sáng chiếu thẳng vào ống kính.",
+      TOO_BLURRY:       "Ảnh bị mờ — giữ máy chắc tay rồi chụp lại.",
+      TOO_FLAT:         "Ảnh không có chi tiết rõ ràng — đưa đối tượng vào khung.",
+      TOO_SMALL:        "Ảnh quá nhỏ — hãy dùng ảnh có độ phân giải cao hơn.",
+      NO_FACE_DETECTED: "Chưa thấy khuôn mặt trong khung — đưa mặt vào giữa khung, nhìn thẳng rồi chụp lại.",
+      NO_HAND_DETECTED: "Chưa thấy bàn tay trong khung — đưa lòng bàn tay mở vào giữa khung rồi chụp lại.",
+    };
+
+    async function analyzeCapturedImage(kind, imageData) {
+      const response = await fetch("/api/vision/analyze", {
+        method:"POST", credentials:"include",
+        headers:{ "Content-Type":"application/json", ...(await appCheckHeaders()) },
+        body:JSON.stringify({ kind, imageData }),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok || !json.result) {
+        if (json.error === "IMAGE_QUALITY_REJECTED" && Array.isArray(json.reasons) && json.reasons.length) {
+          throw new Error(json.reasons.map(r => SCAN_REJECT_VI[r] || r).join(" "));
+        }
+        if (json.error === "VISION_RATE_LIMITED") {
+          throw new Error("Bạn đã quét quá nhiều lần trong một giờ — vui lòng thử lại sau.");
+        }
+        throw new Error(json.error || "VISION_ANALYSIS_ERROR");
+      }
+      // GPT Vision scores its own read confidence — below this the summary is
+      // too thin to feed the reading, so ask for a retake instead of saving
+      // weak features into the profile permanently.
+      if (typeof json.result.quality === "number" && json.result.quality < 0.3) {
+        throw new Error("AI đánh giá ảnh chưa đủ rõ để luận giải — vui lòng chụp lại gần hơn và đủ sáng.");
+      }
+      const compact = { captured:true, version:json.result.version, vector:json.result.vector,
+        quality:json.result.quality, features:json.result.features, summary:json.result.summary, model:json.result.model };
+      if (kind === "hand") palmRef.current = compact;
+      else faceRef.current = compact;
+      return compact;
     }
 
     return (
@@ -1647,35 +3296,65 @@
         <div className="almanac-root">
           {/* ── TOP NAV ── */}
           <nav id="top-nav" className="top-nav" style={{display:'flex',alignItems:'center',justifyContent:'space-between',
+                       flexWrap:'wrap',rowGap:6,
                        paddingTop:'calc(9px + env(safe-area-inset-top))',paddingRight:'16px',paddingBottom:'9px',paddingLeft:'16px',
                        background:'var(--card)',
                        borderBottom:'1px solid var(--card-edge)',
                        position:'sticky',top:0,zIndex:1000}}>
-            <div style={{display:'flex',alignItems:'center',gap:8}}>
+            <a href="/" style={{display:'flex',alignItems:'center',gap:8,textDecoration:'none'}}>
               <span style={{background:'var(--red)',borderRadius:7,width:30,height:30,
                             display:'flex',alignItems:'center',justifyContent:'center',
                             fontFamily:'var(--font-display)',fontWeight:800,fontSize:16,
                             color:'var(--gold-soft)'}}>占</span>
               <span style={{fontFamily:'var(--font-display)',fontWeight:700,color:'var(--red)',fontSize:14}}>Tử Vi AI</span>
+            </a>
+            {/* Own flex-wrap so if it doesn't fit next to the logo on a
+                narrow phone, it drops to its own full-width row rather than
+                pushing the language toggle off-screen (owner-verified bug,
+                2026-07-16 — confirm on a real narrow device after deploy). */}
+            <div className="desktop-nav-links" style={{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap',justifyContent:'flex-end'}}>
+              <button onClick={() => { accountReturnToRef.current = ""; openCheckout("tuviai.bundle.monthly"); }}
+                style={{fontFamily:'var(--font-ui)',fontSize:11,color:'var(--ink-soft)',background:'transparent',
+                        border:'1px solid var(--gold-line)',padding:'5px 10px',borderRadius:8,fontWeight:600,
+                        whiteSpace:'nowrap',cursor:'pointer'}}>👤 Tài khoản</button>
+              <a href="/iching/" style={{textDecoration:'none',fontFamily:'var(--font-ui)',
+                                              fontSize:11,color:'var(--ink-soft)',
+                                              border:'1px solid var(--gold-line)',
+                                              padding:'5px 10px',borderRadius:8,fontWeight:600,whiteSpace:'nowrap'}}>{tt(lang,"nav_iching")}</a>
+              <a href="/phongthuynha/" style={{textDecoration:'none',fontFamily:'var(--font-ui)',
+                                              fontSize:11,color:'var(--ink-soft)',
+                                              border:'1px solid var(--gold-line)',
+                                              padding:'5px 10px',borderRadius:8,fontWeight:600,whiteSpace:'nowrap'}}>{tt(lang,"nav_phongthuy")}</a>
+              <div role="group" aria-label="Language" style={{display:'flex',border:'1px solid var(--gold-line)',borderRadius:8,overflow:'hidden',fontFamily:'var(--font-ui)',fontSize:11,fontWeight:700,flexShrink:0}}>
+                <button onClick={() => setLang("vi")} aria-pressed={lang==="vi"}
+                  style={{border:0,cursor:'pointer',padding:'5px 9px',background:lang==="vi"?'var(--red)':'transparent',color:lang==="vi"?'#fff':'var(--ink-soft)'}}>VN</button>
+                <button onClick={() => setLang("en")} aria-pressed={lang==="en"}
+                  style={{border:0,cursor:'pointer',padding:'5px 9px',background:lang==="en"?'var(--red)':'transparent',color:lang==="en"?'#fff':'var(--ink-soft)'}}>EN</button>
+              </div>
             </div>
-            <a href="/phongthuynha/" style={{textDecoration:'none',fontFamily:'var(--font-ui)',
-                                            fontSize:11,color:'var(--ink-soft)',
-                                            border:'1px solid var(--gold-line)',
-                                            padding:'5px 12px',borderRadius:8,fontWeight:600}}>🏠 Phong Thủy</a>
+          </nav>
+          <nav className="mobile-bottom-nav" aria-label={lang === "en" ? "Main navigation" : "Điều hướng chính"}>
+            <button type="button" onClick={() => setScreen("home")}>
+              <span className="nav-icon" aria-hidden="true">⌂</span><span>{lang === "en" ? "Home" : "Trang chủ"}</span>
+            </button>
+            <button type="button" onClick={() => setScreen(ziweiData ? "chart" : "home")}>
+              <span className="nav-icon" aria-hidden="true">☯</span><span>{lang === "en" ? "Reading" : "Tử Vi"}</span>
+            </button>
+            <a href="/iching/">
+              <span className="nav-icon" aria-hidden="true">䷀</span><span>{tt(lang,"nav_iching")}</span>
+            </a>
+            <a href="/phongthuynha/">
+              <span className="nav-icon" aria-hidden="true">⌂</span><span>{tt(lang,"nav_phongthuy")}</span>
+            </a>
+            <button type="button" onClick={() => { accountReturnToRef.current = ""; openCheckout("tuviai.bundle.monthly"); }}>
+              <span className="nav-icon" aria-hidden="true">♙</span><span>{lang === "en" ? "Account" : "Tài khoản"}</span>
+            </button>
           </nav>
           {/* ─────────── */}
           <div className="almanac-page tex">
-            <div className="card-cream" style={{ padding:12, margin:"12px 16px", borderColor: sessionReady ? "rgba(45,124,29,.35)" : "var(--gold-line)" }}>
-              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", gap:10 }}>
-                <div>
-                  <div style={{ fontFamily:"var(--font-display)", fontWeight:800, color:sessionReady ? "#2d7c1d" : "var(--red)", fontSize:14 }}>
-                    {sessionReady ? "Da co phien dang nhap" : "Can tao phien dang nhap"}
-                  </div>
-                  <p className="note" style={{ margin:"3px 0 0", fontSize:10 }}>Protected routes dung cookie __session. Firebase provider that chua duoc cau hinh.</p>
-                </div>
-                {sessionReady && <button className="btn btn-ghost btn-sm" style={{ flex:"0 0 auto", padding:"6px 10px" }} onClick={handleLogout}>Logout</button>}
-              </div>
-              {!sessionReady && (
+            {isDev && !sessionReady && (
+              <div className="card-cream" style={{ padding:12, margin:"12px 16px" }}>
+                <p className="note" style={{ margin:"0 0 8px" }}>Dev mode: nhập UID và ID token để kiểm tra phiên.</p>
                 <div style={{ display:"grid", gap:8, marginTop:10 }}>
                   <input value={firebaseUidInput} onChange={e => setFirebaseUidInput(e.target.value)}
                     placeholder="Firebase UID"
@@ -1686,8 +3365,8 @@
                     style={{ background:"var(--paper)", border:"1px solid var(--gold-line)", borderRadius:8, padding:"8px 10px", fontFamily:"var(--font-ui)", color:"var(--ink)", resize:"vertical" }} />
                   <button className="btn btn-gold btn-sm" onClick={handleSessionLogin}>Tao __session</button>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
             {screen === "home" && <HomeScreen onStart={() => setScreen("palm")} onAlmanac={() => setScreen("almanac")} onCompat={() => setScreen("compat-1")} />}
           {screen === "almanac" && <AlmanacScreen onBack={() => setScreen("home")} />}
           {screen === "compat-1" && (
@@ -1707,15 +3386,17 @@
             {screen === "palm" && (
               <ScanScreen step={1} kind="hand" title="Truy Quét Chỉ Tay" han="掌"
                 captions={["Nhận dạng đường Sinh Đạo…","Phân tích đường Tâm Đạo…","Đối chiếu đường Trí Đạo…"]}
-                onCapture={b64 => { palmRef.current = b64; }}
+                onCapture={imageData => analyzeCapturedImage("hand", imageData)}
                 onNext={() => setScreen("face")}
+                autoStart
                 isDev={isDev} onDevSkip={devSkip} />
             )}
             {screen === "face" && (
               <ScanScreen step={2} kind="face" title="Truy Quét Khuôn Mặt" han="相"
                 captions={["Dựng lưới ngũ quan…","Đo tỷ lệ tam đình…","Luận thần thái & khí sắc…"]}
-                onCapture={handleFaceCapture}
+                onCapture={imageData => analyzeCapturedImage("face", imageData)}
                 onNext={() => setScreen("info")}
+                autoStart
                 isDev={isDev} onDevSkip={devSkip} />
             )}
             {screen === "info" && (
@@ -1725,25 +3406,60 @@
                 isDev={isDev} onDevAutoFill={devAutoFill} />
             )}
             {screen === "chart" && (
-              <ChartScreen birth={birth} ziweiData={ziweiData} onQuestion={handleQuestion} />
+              <ChartScreen birth={birth} ziweiData={ziweiData} profileId={selectedProfileId} profiles={profiles}
+                onSelectProfile={selectProfile} onNewProfile={startNewProfile}
+                onQuestion={handleQuestion} onFullReading={handleFullReading} onUpgrade={() => handleStripe()}
+                claimedFreeQId={claimedFreeQId} isPaid={isPaidUser} lang={lang} />
+            )}
+            {screen === "checkout" && (
+              <CheckoutScreen
+                onBack={() => setScreen(checkoutBackRef.current || "reading")}
+                onPay={handleCheckoutPay}
+                onRedeemCode={handleOfferCode}
+                bankQr={bankQr}
+                refreshSession={refreshFirebaseSession}
+                onIdentityReady={handleCheckoutIdentityReady}
+                onLogout={handleLogout}
+                returnTo={accountReturnToRef.current}
+                isPaid={isPaidUser}
+                tuviProfiles={profiles}
+                fengShuiProfiles={fengShuiProfiles}
+                onOpenTuViProfile={profileId => { selectProfile(profileId); setScreen("chart"); }}
+                onOpenTuVi={() => {
+                  const savedProfile = profiles.find(profile => profile.ziweiData) || profiles[0];
+                  if (!ziweiData && savedProfile) selectProfile(savedProfile.profileId);
+                  setScreen(ziweiData || savedProfile ? "chart" : "home");
+                }}
+                onOpenHouse={() => window.location.assign('/phongthuynha/')}
+                onOpenLand={() => window.location.assign('/phongthuy/')}
+                notice={notice}
+              />
             )}
             {screen === "payment-wait" && <PaymentWaitScreen />}
             {screen === "loading" && <ReadingLoader />}
             {screen === "reading" && (
-              <ReadingScreen readingText={readingText} userId={userId.current} question={currentQuestion} bankQr={bankQr}
+              <ReadingScreen readingText={readingText} readingBundle={readingBundle} readingSource={readingSource} readingView={readingView} question={currentQuestion}
                 onBack={() => setScreen("chart")}
-                onStripe={handleStripe} onZaloPay={handleZaloPay}
-                onBankQr={handleBankQr}
+                onCheckout={() => openCheckout("tuviai.bundle.monthly")}
                 onCheckUnlock={() => currentQuestion && handleQuestion(currentQuestion)}
-                onOfferCode={handleOfferCode} />
+                onQuestion={handleQuestion} isPaid={isPaidUser} lang={lang} />
             )}
 
+            {notice && screen !== "checkout" && (
+              <div style={{ padding:"0 22px 16px" }}>
+                <div style={{ padding:"12px 14px", borderRadius:9, background:"color-mix(in srgb,#2d7c1d 12%,transparent)",
+                              border:"1px solid #2d7c1d", color:"#2d6f22", fontSize:13, fontWeight:700, lineHeight:1.5 }}>{notice}</div>
+              </div>
+            )}
             {error && (
               <div style={{ padding:"0 22px 16px" }}>
                 <div className="err-box">{error}</div>
               </div>
             )}
           </div>
+          <FreeAnswerLoginGate open={freeAnswerGateOpen} onClose={() => setFreeAnswerGateOpen(false)} onVerified={handleFreeAnswerVerified} />
+          {creatingAdditionalProfile && <ProfileWizard initialValue={{ date:null, hour:null, gender:null }} loading={infoLoading}
+            onCancel={() => setCreatingAdditionalProfile(false)} onSubmit={handleInfoSubmit} />}
         </div>
       </div>
     );

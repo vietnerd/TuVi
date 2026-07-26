@@ -1,0 +1,1 @@
+asia-southeast1-docker.pkg.dev/tu-vi-phong-thuy-ee994/cloud-run-source-deploy/tuvi-app@sha256:351ba93ae18eb27d399ae188d6171958dc01ceaad304856ac6f273461c259ae5

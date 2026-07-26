@@ -1,0 +1,37 @@
+<!--
+  Purchase-receipt HTML body. Loaded and token-substituted by emails/receipt.js
+  — replace this whole file with a Stripo export when the real branded design
+  is ready. Requirements for that export:
+
+    1. The four tokens below — {{PRODUCT_NAME}}, {{AMOUNT}}, {{PAID_AT}},
+       {{PURCHASE_ID}} — must appear literally somewhere in the exported HTML
+       (as plain text inside a text/content block in Stripo). Turn off any
+       "smart quotes"/typography autocorrect in the editor first — it can
+       silently mangle the double curly braces into curly quote characters,
+       which breaks the substitution silently (tokens just won't match, and
+       the placeholder text ships to real customers as-is).
+    2. Only these four tokens are substituted — plain string replace, no
+       templating engine, no HTML escaping. Do not use this file for
+       user-supplied content; every value passed to renderReceiptEmail()
+       today is either server-controlled (productName, purchaseId) or a
+       formatted number/date.
+    3. This is the HTML *body* only. Email subject stays generated in
+       receipt.js (Stripo exports body markup, not a subject line).
+    4. Keep it a self-contained fragment (inline CSS, table-based layout) —
+       no <html>/<head>/external stylesheet/JS. This is exactly what Stripo's
+       own export already produces, so a straight paste-over should just work.
+-->
+<div style="font-family:-apple-system,'Segoe UI',sans-serif;max-width:480px;margin:0 auto;color:#302316">
+  <h2 style="color:#8b2020;margin:0 0 12px">Cảm ơn bạn đã sử dụng Tử Vi AI!</h2>
+  <table style="width:100%;border-collapse:collapse;margin:16px 0">
+    <tr><td style="padding:6px 0;color:#715e47">Sản phẩm</td><td style="padding:6px 0;text-align:right;font-weight:700">{{PRODUCT_NAME}}</td></tr>
+    <tr><td style="padding:6px 0;color:#715e47">Số tiền</td><td style="padding:6px 0;text-align:right;font-weight:700">{{AMOUNT}}</td></tr>
+    <tr><td style="padding:6px 0;color:#715e47">Thời gian</td><td style="padding:6px 0;text-align:right">{{PAID_AT}}</td></tr>
+    <tr><td style="padding:6px 0;color:#715e47">Mã giao dịch</td><td style="padding:6px 0;text-align:right;font-family:monospace">{{PURCHASE_ID}}</td></tr>
+  </table>
+  <p style="color:#715e47;font-size:13px">Nếu bạn không thực hiện giao dịch này hoặc cần hỗ trợ, vui lòng trả lời email này.</p>
+  <div style="border-top:1px solid #e1d5c3;margin-top:24px;padding-top:14px;text-align:center;color:#806f5c;font-size:11px;line-height:1.7">
+    <div>© 2026 Tử Vi AI · <a href="https://tuviai.net" style="color:#8b2020">tuviai.net</a></div>
+    <div><a href="https://tuviai.net/terms/" style="color:#715e47">Điều khoản</a> · <a href="https://tuviai.net/privacy/" style="color:#715e47">Chính sách bảo mật</a> · <a href="mailto:support@tuviai.net" style="color:#715e47">Hỗ trợ</a></div>
+  </div>
+</div>

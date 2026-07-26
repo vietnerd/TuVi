@@ -4,6 +4,8 @@ const { test }   = require('node:test');
 const assert     = require('node:assert/strict');
 const {
   handleStripeEvent,
+  handleStripeInvoicePaid,
+  handleStripeSubscriptionDeleted,
   handleZaloPayCallback,
   handleSePayCallback,
   extractCodeFromContent,
@@ -46,6 +48,7 @@ function makeMemoryDb() {
 
   function makeDocRef(path) {
     return {
+      collection: (sub) => makeColRef(`${path}/${sub}`),
       get: async () => {
         const d = store.get(path);
         return { exists: d !== undefined, data: () => (d !== undefined ? { ...d } : undefined) };
@@ -71,6 +74,7 @@ function seedBankPurchase(db, {
   code = 'DHA1B2C3D4E5F6',
   purchaseId = 'pur_bank_1',
   amountMinor = 99000,
+  payerEmail = null,
 } = {}) {
   db._store.set(`purchases_by_bank_ref/${code}`, { purchaseId });
   db._store.set(`purchases/${purchaseId}`, {
@@ -78,9 +82,30 @@ function seedBankPurchase(db, {
     uid:           'uid_1',
     profileId:     'profile_1',
     productId:     'tuvi.questions.full',
+    productName:   'Gói Luận Giải Tử Vi Toàn Diện',
     gateway:       'bank_qr',
     status:        'pending',
     priceSnapshot: { amountMinor, currency: 'vnd' },
+    payerEmail,
+  });
+}
+
+function seedPaidCheckoutPurchase(db, {
+  purchaseId = 'pur_123',
+  gateway = 'stripe',
+  currency = 'usd',
+  amountMinor = 499,
+} = {}) {
+  db._store.set(`purchases/${purchaseId}`, {
+    purchaseId,
+    uid: 'uid_1',
+    productId: 'tuvi.monthly',
+    productName: 'Tu Vi AI Monthly',
+    gateway,
+    status: 'paid',
+    priceSnapshot: { amountMinor, currency },
+    payerEmail: 'payer@example.com',
+    paidAt: new Date('2026-07-13T12:00:00Z'),
   });
 }
 
@@ -137,7 +162,7 @@ test('handleStripeEvent: happy path calls completePurchase with exact args', asy
   let captured;
   const db = {};
   const result = await handleStripeEvent(db, makeStripeEvent(), {
-    completePurchase: async (gotDb, args) => { captured = { gotDb, args }; },
+    completePurchase: async (gotDb, args) => { captured = { gotDb, args }; return { idempotent: false, purchaseId: args.purchaseId }; },
   });
 
   assert.deepEqual(result, { handled: true });
@@ -158,10 +183,24 @@ test('handleStripeEvent: null payment_intent maps to providerPaymentId null', as
   });
 
   await handleStripeEvent(null, event, {
-    completePurchase: async (_db, args) => { captured = args; },
+    completePurchase: async (_db, args) => { captured = args; return { idempotent: false, purchaseId: args.purchaseId }; },
   });
 
   assert.equal(captured.providerPaymentId, null);
+});
+
+test('handleStripeEvent: verified payer receives receipt after first completion', async () => {
+  const db = makeMemoryDb();
+  seedPaidCheckoutPurchase(db);
+  let sent;
+
+  await handleStripeEvent(db, makeStripeEvent(), {
+    completePurchase: async (_db, args) => ({ idempotent: false, purchaseId: args.purchaseId }),
+    sendEmail: async (message) => { sent = message; return { sent: true }; },
+  });
+
+  assert.equal(sent.to, 'payer@example.com');
+  assert.match(sent.subject, /Tu Vi AI Monthly/);
 });
 
 test('handleZaloPayCallback: missing flowVersion returns handled:false for legacy fallback', async () => {
@@ -201,7 +240,7 @@ test('handleZaloPayCallback: happy path calls completePurchase with exact args',
   let captured;
   const db = {};
   const result = await handleZaloPayCallback(db, makeZaloPayData(), {
-    completePurchase: async (gotDb, args) => { captured = { gotDb, args }; },
+    completePurchase: async (gotDb, args) => { captured = { gotDb, args }; return { idempotent: false, purchaseId: args.purchaseId }; },
   });
 
   assert.deepEqual(result, { handled: true });
@@ -220,10 +259,168 @@ test('handleZaloPayCallback: missing zp_trans_id falls back to app_trans_id', as
   const data = makeZaloPayData({ zp_trans_id: undefined });
 
   await handleZaloPayCallback(null, data, {
-    completePurchase: async (_db, args) => { captured = args; },
+    completePurchase: async (_db, args) => { captured = args; return { idempotent: false, purchaseId: args.purchaseId }; },
   });
 
   assert.equal(captured.providerTransactionId, '20260702_123');
+});
+
+test('handleZaloPayCallback: verified payer receives receipt after first completion', async () => {
+  const db = makeMemoryDb();
+  seedPaidCheckoutPurchase(db, { gateway: 'zalopay', currency: 'vnd', amountMinor: 99000 });
+  let sent;
+
+  await handleZaloPayCallback(db, makeZaloPayData(), {
+    completePurchase: async (_db, args) => ({ idempotent: false, purchaseId: args.purchaseId }),
+    sendEmail: async (message) => { sent = message; return { sent: true }; },
+  });
+
+  assert.equal(sent.to, 'payer@example.com');
+  assert.match(sent.subject, /Tu Vi AI Monthly/);
+});
+
+function makeInvoicePaidEvent(overrides = {}) {
+  return {
+    id:   'evt_inv_1',
+    type: 'invoice.paid',
+    data: {
+      object: {
+        id:             'in_123',
+        billing_reason: 'subscription_cycle',
+        amount_paid:    500,
+        currency:       'usd',
+        parent: {
+          subscription_details: {
+            metadata: {
+              uid: 'uid_1', subscriptionKey: 'tuvi', productId: 'tuvi.monthly',
+              periodDays: '30', quotaLimit: '4',
+            },
+          },
+        },
+      },
+    },
+    ...overrides,
+  };
+}
+
+function makeSubscriptionDeletedEvent(overrides = {}) {
+  return {
+    id:   'evt_sub_del_1',
+    type: 'customer.subscription.deleted',
+    data: {
+      object: {
+        id: 'sub_123',
+        metadata: { uid: 'uid_1', subscriptionKey: 'tuvi', productId: 'tuvi.monthly' },
+      },
+    },
+    ...overrides,
+  };
+}
+
+test('handleStripeInvoicePaid: billing_reason subscription_create (first invoice) is skipped, not renewed', async () => {
+  let called = false;
+  const event = makeInvoicePaidEvent({ data: { object: { ...makeInvoicePaidEvent().data.object, billing_reason: 'subscription_create' } } });
+
+  const result = await handleStripeInvoicePaid(null, event, {
+    completeStripeRenewal: async () => { called = true; },
+  });
+
+  assert.deepEqual(result, { handled: false });
+  assert.equal(called, false, 'first-invoice must not double-renew period 1 (already handled by checkout.session.completed)');
+});
+
+test('handleStripeInvoicePaid: subscription_cycle renews with metadata read from invoice.parent.subscription_details', async () => {
+  let captured;
+  const db = {};
+  const result = await handleStripeInvoicePaid(db, makeInvoicePaidEvent(), {
+    completeStripeRenewal: async (gotDb, args) => { captured = { gotDb, args }; },
+  });
+
+  assert.deepEqual(result, { handled: true });
+  assert.equal(captured.gotDb, db);
+  assert.deepEqual(captured.args, {
+    invoiceId:       'in_123',
+    uid:             'uid_1',
+    subscriptionKey: 'tuvi',
+    productId:       'tuvi.monthly',
+    periodDays:      30,
+    quotaLimit:      4,
+    amountMinor:     500,
+    currency:        'usd',
+  });
+});
+
+test('handleStripeInvoicePaid: missing subscription metadata throws', async () => {
+  const event = makeInvoicePaidEvent({
+    data: { object: { ...makeInvoicePaidEvent().data.object, parent: { subscription_details: { metadata: {} } } } },
+  });
+
+  await assert.rejects(
+    () => handleStripeInvoicePaid(null, event, { completeStripeRenewal: async () => {} }),
+    { code: 'MISSING_SUBSCRIPTION_METADATA' },
+  );
+});
+
+test('handleStripeInvoicePaid: legacy bundle metadata migrates answer quota to the 10-profile key', async () => {
+  let captured;
+  const db = {};
+  const event = makeInvoicePaidEvent({
+    data: { object: { ...makeInvoicePaidEvent().data.object, parent: { subscription_details: { metadata: {
+      uid: 'uid_1', productId: 'tuviai.bundle.monthly', periodDays: '30',
+      quotas: JSON.stringify({ tuvi_answers: 10, phongthuy: 4 }),
+    } } } } },
+  });
+
+  const result = await handleStripeInvoicePaid(db, event, {
+    completeStripeRenewal: async (gotDb, args) => { captured = { gotDb, args }; },
+  });
+
+  assert.deepEqual(result, { handled: true });
+  assert.deepEqual(captured.args, {
+    invoiceId:   'in_123',
+    uid:         'uid_1',
+    productId:   'tuviai.bundle.monthly',
+    periodDays:  30,
+    amountMinor: 500,
+    currency:    'usd',
+    quotas:      { tuvi: 10, phongthuy: 4 },
+  });
+});
+
+test('handleStripeInvoicePaid: neither subscriptionKey nor quotas present → throws', async () => {
+  const event = makeInvoicePaidEvent({
+    data: { object: { ...makeInvoicePaidEvent().data.object, parent: { subscription_details: { metadata: {
+      uid: 'uid_1', productId: 'tuvi.monthly', periodDays: '30',
+    } } } } },
+  });
+
+  await assert.rejects(
+    () => handleStripeInvoicePaid(null, event, { completeStripeRenewal: async () => {} }),
+    { code: 'MISSING_SUBSCRIPTION_METADATA' },
+  );
+});
+
+test('handleStripeSubscriptionDeleted: marks the subscription doc canceled', async () => {
+  const db = makeMemoryDb();
+  db._store.set('users/uid_1/subscriptions/tuvi', { status: 'active', periodNumber: 1 });
+
+  const result = await handleStripeSubscriptionDeleted(db, makeSubscriptionDeletedEvent());
+
+  assert.deepEqual(result, { handled: true });
+  const sub = db._get('users/uid_1/subscriptions/tuvi');
+  assert.equal(sub.status, 'canceled');
+  assert.ok(sub.canceledAt instanceof Date);
+  assert.equal(sub.periodNumber, 1, 'unrelated fields must be preserved');
+});
+
+test('handleStripeSubscriptionDeleted: missing metadata returns handled:false, no write', async () => {
+  const db = makeMemoryDb();
+  const event = makeSubscriptionDeletedEvent({ data: { object: { id: 'sub_no_meta', metadata: {} } } });
+
+  const result = await handleStripeSubscriptionDeleted(db, event);
+
+  assert.deepEqual(result, { handled: false });
+  assert.equal(db._get('users/uid_1/subscriptions/tuvi'), undefined);
 });
 
 test('extractCodeFromContent: extracts DH reference code from transfer content', () => {
@@ -268,7 +465,7 @@ test('handleSePayCallback: code field happy path calls completePurchase with can
     purchaseId:    'payload_must_not_win',
     transferAmount: 99000,
   }, {
-    completePurchase: async (gotDb, args) => { captured = { gotDb, args }; },
+    completePurchase: async (gotDb, args) => { captured = { gotDb, args }; return { idempotent: false, purchaseId: args.purchaseId }; },
   });
 
   assert.deepEqual(result, { handled: true });
@@ -293,7 +490,7 @@ test('handleSePayCallback: content fallback path matches without code field', as
     content:       'MBVCB DHA1B2C3D4E5F6 TUVI',
     transferAmount: 99000,
   }, {
-    completePurchase: async (_db, args) => { captured = args; },
+    completePurchase: async (_db, args) => { captured = args; return { idempotent: false, purchaseId: args.purchaseId }; },
   });
 
   assert.deepEqual(result, { handled: true });
@@ -352,10 +549,71 @@ test('handleSePayCallback: overpaid transfer completes purchase', async () => {
     code:          'DHA1B2C3D4E5F6',
     transferAmount: 100000,
   }, {
-    completePurchase: async (_db, args) => { captured = args; },
+    completePurchase: async (_db, args) => { captured = args; return { idempotent: false, purchaseId: args.purchaseId }; },
   });
 
   assert.deepEqual(result, { handled: true });
   assert.equal(captured.purchaseId, 'pur_bank_1');
   assert.equal(captured.providerEventId, 'sepay_evt_over');
+});
+
+test('handleSePayCallback: purchase with payerEmail sends a receipt after completion', async () => {
+  const db = makeMemoryDb();
+  seedBankPurchase(db, { payerEmail: 'payer@example.com' });
+  let sentTo, sentSubject;
+
+  const result = await handleSePayCallback(db, {
+    id: 'sepay_evt_receipt', referenceCode: 'bank_txn_receipt', code: 'DHA1B2C3D4E5F6', transferAmount: 99000,
+  }, {
+    completePurchase: async (_db, args) => ({ idempotent: false, purchaseId: args.purchaseId }),
+    sendEmail: async ({ to, subject }) => { sentTo = to; sentSubject = subject; return { sent: true }; },
+  });
+
+  assert.deepEqual(result, { handled: true });
+  assert.equal(sentTo, 'payer@example.com');
+  assert.match(sentSubject, /Gói Luận Giải Tử Vi Toàn Diện/);
+});
+
+test('handleSePayCallback: legacy purchase without payerEmail sends no receipt', async () => {
+  const db = makeMemoryDb();
+  seedBankPurchase(db); // Historical purchases created before the identity gate may have no email.
+  let called = false;
+
+  await handleSePayCallback(db, {
+    id: 'sepay_evt_noemail', referenceCode: 'bank_txn_noemail', code: 'DHA1B2C3D4E5F6', transferAmount: 99000,
+  }, {
+    completePurchase: async (_db, args) => ({ idempotent: false, purchaseId: args.purchaseId }),
+    sendEmail: async () => { called = true; return { sent: true }; },
+  });
+
+  assert.equal(called, false);
+});
+
+test('handleSePayCallback: idempotent completion (already-processed webhook retry) sends no duplicate receipt', async () => {
+  const db = makeMemoryDb();
+  seedBankPurchase(db, { payerEmail: 'payer@example.com' });
+  let called = false;
+
+  await handleSePayCallback(db, {
+    id: 'sepay_evt_retry', referenceCode: 'bank_txn_retry', code: 'DHA1B2C3D4E5F6', transferAmount: 99000,
+  }, {
+    completePurchase: async (_db, args) => ({ idempotent: true, purchaseId: args.purchaseId }),
+    sendEmail: async () => { called = true; return { sent: true }; },
+  });
+
+  assert.equal(called, false);
+});
+
+test('handleSePayCallback: sendEmail throwing does not fail the webhook handler', async () => {
+  const db = makeMemoryDb();
+  seedBankPurchase(db, { payerEmail: 'payer@example.com' });
+
+  const result = await handleSePayCallback(db, {
+    id: 'sepay_evt_throw', referenceCode: 'bank_txn_throw', code: 'DHA1B2C3D4E5F6', transferAmount: 99000,
+  }, {
+    completePurchase: async (_db, args) => ({ idempotent: false, purchaseId: args.purchaseId }),
+    sendEmail: async () => { throw new Error('SendGrid down'); },
+  });
+
+  assert.deepEqual(result, { handled: true });
 });

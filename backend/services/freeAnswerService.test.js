@@ -221,6 +221,36 @@ test('claimFreeSlot: exhausted → EXHAUSTED, no write', async () => {
   assert.equal(JSON.stringify([...db._store]), snapBefore, 'store must not change');
 });
 
+test('claimFreeSlot: active IP claim blocks a different anonymous uid', async () => {
+  const db = makeMemoryDb();
+  seedProfile(db);
+  const ipClaimId = 'hashed-ip-1';
+
+  const first = await claimFreeSlot(db, UID, PID, QID, { ipClaimId });
+  assert.equal(first.outcome, 'PROCESSING');
+
+  const otherUid = 'other-anonymous-user';
+  const otherPid = 'current';
+  db._store.set(`users/${otherUid}/profiles/${otherPid}`, { birthday: '1992-02-02' });
+  const second = await claimFreeSlot(db, otherUid, otherPid, QID, { ipClaimId });
+
+  assert.equal(second.outcome, 'IP_LIMIT');
+  assert.equal(db._get(`users/${otherUid}`), undefined);
+});
+
+test('claimFreeSlot: same uid/profile/question may retry its own IP claim', async () => {
+  const db = makeMemoryDb();
+  seedProfile(db);
+  const ipClaimId = 'hashed-ip-2';
+
+  const first = await claimFreeSlot(db, UID, PID, QID, { ipClaimId });
+  const second = await claimFreeSlot(db, UID, PID, QID, { ipClaimId });
+
+  assert.ok(first.claimId);
+  assert.equal(second.outcome, 'PROCESSING');
+  assert.equal(second.claimId, undefined);
+});
+
 // ── finalizeFreeAnswer ────────────────────────────────────────────────────────
 
 test('finalizeFreeAnswer: claimId matches → answer written, freeSlot=done, written=true', async () => {
