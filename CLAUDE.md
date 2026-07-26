@@ -28,7 +28,7 @@ Kinh Dịch (gieo quẻ 1-chạm) là **hook chính** trên landing page — ít
 | Backend | Node.js + Express 5 |
 | Frontend | Vanilla HTML/CSS/JS + React qua Babel (không build step) + Tailwind CDN |
 | Tử Vi | `iztro` v2.5.8 |
-| AI Reading | DeepSeek API (`deepseek-chat`, JSON mode cho Kinh Dịch) |
+| AI Reading | DeepSeek API (`deepseek-v4-pro`, JSON mode cho Kinh Dịch) — **API đã đổi tên từ `deepseek-chat` sang `deepseek-v4-pro`** (2026-07-26) |
 | Vision (chỉ tay/khuôn mặt) | OpenAI GPT Vision (`OPENAI_VISION_MODEL`, mặc định `gpt-5-mini`) qua `POST /api/vision/analyze` → vector 12 số + quality; OpenCV (`opencv-wasm` + `jimp`, local, **không cần key**) làm quality gate chặn ảnh hỏng trước khi gọi API trả tiền |
 | Auth | Firebase Anonymous Auth (client) → session cookie `__session` (server, HttpOnly/Secure/SameSite=Strict) — **không dùng Bearer token cho route đã pivot** |
 | DB | Firebase Admin SDK + Firestore |
@@ -265,22 +265,25 @@ users/{uid}
 
 ---
 
-## Trạng thái hiện tại (2026-07-16)
+## Trạng thái hiện tại (2026-07-26)
 
 | Feature | Trạng thái |
 |---|---|
-| Tử Vi — 8 câu hỏi, gói bundle $9.99/tháng, quota + grant vĩnh viễn | ✅ Deploy production revision `tuvi-app-00020-p7l`, test 653/653 |
+| Tử Vi — 8 câu hỏi, gói bundle $9.99/tháng, quota + grant vĩnh viễn | ✅ Deploy production revision `tuvi-app-00037-7rf` (restored) |
 | Chống farm câu miễn phí (Google/email gate, account-level limit, App Check, Firestore rules) | ✅ Deploy production — xem §41/§44 |
-| Promo code redeem (mã nội bộ hợp nhất **NOPAY9**) | ✅ Đã seed production, VNERD9/VNERD26PT đã disable |
-| Stripe: bundle subscription + Promotion Code RENEW20OFF | ✅ Code đã deploy; product/price/promo verify qua Stripe API; **CHƯA tạo Cloud Scheduler job** — xem §42 |
-| Renewal-reminder email (cron endpoint + template) | ✅ Code xong local, cần thêm Firestore composite index + `CRON_SECRET` thật trước khi chạy sản xuất |
-| Email receipt + xác thực qua SendGrid | ✅ Code xong, verify live vào inbox; định dạng ngày/giờ giờ theo currency (USD→UTC, VND→giờ VN, §42 cuối) |
-| Phong Thủy Nhà/Đất — auth + quota | ✅ **ĐÃ có sessionAuth + quota tháng** (bản CLAUDE.md cũ ghi "free/unauth" — SAI, đã sửa) — dùng chung pool với gói bundle |
-| Kinh Dịch (gieo quẻ + luận AI, 1 lần/ngày) | ✅ Deploy production, verify live — mãi mãi miễn phí, không tính vào gói trả phí |
+| Promo code redeem (mã nội bộ hợp nhất **NOPAY9**) | ✅ Đã seed production |
+| Stripe: bundle subscription + Promotion Code RENEW20OFF | ✅ Code đã deploy; **CHƯA tạo Cloud Scheduler job** |
+| Renewal-reminder email (cron endpoint + template) | ✅ Code xong, cần Firestore composite index + `CRON_SECRET` |
+| Email receipt + xác thực qua SendGrid | ✅ Code xong, verify live |
+| Phong Thủy Nhà/Đất — auth + quota | ✅ sessionAuth + quota tháng — dùng chung pool gói bundle |
+| Phong Thủy Nhà — PDF export | ✅ Nút "📄 Xuất PDF" đã thêm vào màn hình kết quả (2026-07-26) |
+| Kinh Dịch (gieo quẻ + luận AI, 1 lần/ngày) | ✅ Deploy production, mãi mãi miễn phí |
+| DeepSeek model name | ✅ Đã đổi `deepseek-chat` → `deepseek-v4-pro` toàn bộ backend (2026-07-26) |
 | Bản tiếng Anh (EN) — đang xây | ⚠️ Cơ chế + phần lõi đã deploy, nhiều phần chưa dịch — xem §43 |
-| ZaloPay/one-time-Stripe checkout | ❌ Vẫn hardcode sản phẩm cũ đã disabled → luôn 409, chưa từng thật sự bật, cần thiết kế lại nếu muốn dùng cho subscription |
+| ZaloPay/one-time-Stripe checkout | ❌ Vẫn hardcode sản phẩm cũ đã disabled → luôn 409 |
 | `/explore/` (xem theo cung) | ⚠️ Tồn tại độc lập, vai trò chưa quyết |
-| PDF export, TTS (Web Speech), markdown reading display | ✅ Hoạt động (client-side) |
+| PDF export Tử Vi — in ra trang trắng | ❌ **Bug còn treo** — cửa sổ in mở ra nhưng nội dung trắng; `position:fixed` đã bỏ nhưng print window vẫn không render nội dung React-generated HTML đúng cách. Cần debug riêng. |
+| TTS (Web Speech), markdown reading display | ✅ Hoạt động (client-side) |
 
 Chi tiết đầy đủ, quyết định kiến trúc, và lịch sử từng bước: xem `SESSION_HANDOFF.md` §40–44 (phiên gần nhất).
 
