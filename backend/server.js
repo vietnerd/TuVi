@@ -161,8 +161,12 @@ app.get('/admin', (_, res) => res.redirect('/admin/'));
 const exploreDist = path.join(__dirname, '..', 'frontend', 'website', 'dist');
 // Assets only — no automatic index or directory redirect (those cause 302 loops)
 app.use('/explore', express.static(exploreDist, { index: false, redirect: false, ...staticNoCacheHtml }));
-// Explicit entry point
-app.get('/explore', (_, res) => res.redirect(301, '/explore/'));
+// Explicit entry point — guard req.path because Express (strict routing off)
+// matches '/explore/' against app.get('/explore'), which caused a 301 loop.
+app.get('/explore', (req, res, next) => {
+  if (!req.path.endsWith('/')) return res.redirect(301, '/explore/');
+  return next();
+});
 app.get('/explore/', (_, res) => res.sendFile(path.join(exploreDist, 'index.html'), { headers: { 'Cache-Control': 'no-cache' } }));
 // SPA fallback — Express 5 wildcard syntax
 app.get('/explore/{*path}', (_, res) => res.sendFile(path.join(exploreDist, 'index.html'), { headers: { 'Cache-Control': 'no-cache' } }));
