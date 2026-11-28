@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { makeRequireAdminMiddleware } = require('./requireAdmin');
+const { makeRequireAdminMiddleware, makeRequireSuperAdminMiddleware } = require('./requireAdmin');
 
 function response() {
   return {
@@ -62,4 +62,20 @@ test('requireAdmin fails closed on an unexpected Firebase error', async () => {
   } finally {
     console.error = originalError;
   }
+});
+
+test('requireSuperAdmin admits isSuperAdmin and rejects regular isAdmin', async () => {
+  const superUser = { uid: 's1', customClaims: { isAdmin: true, isSuperAdmin: true }, disabled: false };
+  const adminOnly = { uid: 'a1', customClaims: { isAdmin: true }, disabled: false };
+  const auth = { getUser: async uid => (uid === 's1' ? superUser : adminOnly) };
+
+  let passed = false;
+  const resOk = response();
+  await makeRequireSuperAdminMiddleware(auth)({ auth: { uid: 's1' }, adminUser: superUser }, resOk, () => { passed = true; });
+  assert.equal(passed, true);
+
+  const resDeny = response();
+  await makeRequireSuperAdminMiddleware(auth)({ auth: { uid: 'a1' }, adminUser: adminOnly }, resDeny, () => assert.fail());
+  assert.equal(resDeny.statusCode, 403);
+  assert.deepEqual(resDeny.body, { error: 'SUPER_ADMIN_REQUIRED' });
 });

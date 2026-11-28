@@ -28,6 +28,7 @@ const { makeRouter: makeEmailVerificationRouter } = require('./routes/emailVerif
 const { makeRouter: makePasswordResetRouter } = require('./routes/passwordReset');
 const { makeRouter: makeEmailPreferencesRouter } = require('./routes/emailPreferences');
 const { makeRouter: makeAdminRouter } = require('./routes/admin');
+const { makeTrafficTracker } = require('./services/trafficService');
 const {
   makeRouter:          makeAuthSessionRouter,
   makeAuthSessionGate,
@@ -143,6 +144,12 @@ app.use((req, res, next) => {
   next();
 });
 
+// Traffic analytics hook — wired right after Firebase/Firestore init below so
+// every static page view (/, /app/, /iching/, /phongthuy/, /explore/) and API
+// hit is counted without blocking responses.
+let trafficMiddleware = (_req, _res, next) => next();
+app.use((req, res, next) => trafficMiddleware(req, res, next));
+
 // HTML must always revalidate: every frontend here is a single self-contained
 // index.html (inline JSX calling versionless API routes), so a stale cached
 // page keeps calling endpoints that no longer exist after a deploy — seen
@@ -201,6 +208,12 @@ if (admin.apps.length === 0) {
 const db = admin.firestore();
 const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null;
 const sessionAuth = makeSessionAuthMiddleware(db);
+
+// Lightweight buffered traffic tracker — records page views, API hits, device
+// split, and hourly volume to `traffic_daily/{YYYY-MM-DD}` for /admin/ traffic view.
+const trafficTracker = makeTrafficTracker(db);
+trafficMiddleware = trafficTracker.middleware;
+process.on('SIGTERM', () => { trafficTracker.flush().finally(() => process.exit(0)); });
 
 // App Check guard for AI-cost routes (previews, free/paid answers, vision,
 // iching, compatibility). Monitor mode until APP_CHECK_ENFORCE=true — see

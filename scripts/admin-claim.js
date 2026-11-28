@@ -15,24 +15,33 @@
  *   JSON file, or run in an environment with Application Default Credentials.
  */
 
-function nextClaims(currentClaims, grant) {
+function nextClaims(currentClaims, grant, { superAdmin = false } = {}) {
   const claims = { ...(currentClaims || {}) };
-  if (grant) claims.isAdmin = true;
-  else delete claims.isAdmin;
+  if (grant) {
+    claims.isAdmin = true;
+    if (superAdmin) claims.isSuperAdmin = true;
+  } else if (superAdmin) {
+    delete claims.isSuperAdmin;
+  } else {
+    delete claims.isAdmin;
+    delete claims.isSuperAdmin;
+  }
   return claims;
 }
 
-async function changeAdminClaim(firebaseAuth, user, { grant, dryRun = false } = {}) {
+async function changeAdminClaim(firebaseAuth, user, { grant, superAdmin = false, dryRun = false } = {}) {
   if (!user?.uid) throw new Error('INVALID_USER');
   if (typeof grant !== 'boolean') throw new Error('INVALID_ACTION');
   if (grant && user.disabled) throw new Error('ADMIN_ACCOUNT_DISABLED');
   if (grant && !user.emailVerified) throw new Error('ADMIN_EMAIL_NOT_VERIFIED');
 
   const before = user.customClaims || {};
-  const after = nextClaims(before, grant);
+  const after = nextClaims(before, grant, { superAdmin });
   const wasAdmin = before.isAdmin === true;
   const willBeAdmin = after.isAdmin === true;
-  const changed = wasAdmin !== willBeAdmin;
+  const wasSuperAdmin = before.isSuperAdmin === true;
+  const willBeSuperAdmin = after.isSuperAdmin === true;
+  const changed = wasAdmin !== willBeAdmin || wasSuperAdmin !== willBeSuperAdmin;
 
   if (changed && !dryRun) {
     await firebaseAuth.setCustomUserClaims(user.uid, after);
@@ -43,9 +52,11 @@ async function changeAdminClaim(firebaseAuth, user, { grant, dryRun = false } = 
     email: user.email || null,
     wasAdmin,
     willBeAdmin,
+    wasSuperAdmin,
+    willBeSuperAdmin,
     changed,
     dryRun,
-    preservedClaimKeys: Object.keys(after).filter(key => key !== 'isAdmin').sort(),
+    preservedClaimKeys: Object.keys(after).filter(key => key !== 'isAdmin' && key !== 'isSuperAdmin').sort(),
   };
 }
 
@@ -59,6 +70,7 @@ function parseArgs(argv) {
   const uid = valueAfter('--uid');
   const grant = args.has('--grant');
   const revoke = args.has('--revoke');
+  const superAdmin = args.has('--super');
   const dryRun = args.has('--dry-run');
   const confirmProduction = args.has('--confirm-production');
 
@@ -67,7 +79,9 @@ function parseArgs(argv) {
   if (!dryRun && !confirmProduction) {
     throw new Error('Refusing write without --confirm-production (run --dry-run first)');
   }
-  return { email, uid, grant, dryRun, confirmProduction };
+  return superAdmin
+    ? { email, uid, grant, superAdmin, dryRun, confirmProduction }
+    : { email, uid, grant, dryRun, confirmProduction };
 }
 
 async function main() {

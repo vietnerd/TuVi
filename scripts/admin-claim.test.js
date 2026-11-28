@@ -73,3 +73,14 @@ test('parseArgs requires one identity, one action, and production confirmation f
   assert.throws(() => parseArgs(['--email', 'a@example.com', '--uid', 'uid', '--grant', '--dry-run']), /exactly one/);
   assert.throws(() => parseArgs(['--uid', 'uid', '--grant', '--revoke', '--dry-run']), /exactly one/);
 });
+
+test('super admin flag grants and revokes isSuperAdmin cleanly', async () => {
+  assert.deepEqual(nextClaims({}, true, { superAdmin: true }), { isAdmin: true, isSuperAdmin: true });
+  assert.deepEqual(nextClaims({ isAdmin: true, isSuperAdmin: true }, false, { superAdmin: true }), { isAdmin: true });
+  assert.deepEqual(nextClaims({ isAdmin: true, isSuperAdmin: true }, false), {});
+  const auth = makeAuth();
+  const res = await changeAdminClaim(auth, makeUser({ customClaims: { isAdmin: true } }), { grant: true, superAdmin: true });
+  assert.equal(res.changed, true);
+  assert.equal(res.willBeSuperAdmin, true);
+  assert.deepEqual(auth.calls[0].claims, { isAdmin: true, isSuperAdmin: true });
+});

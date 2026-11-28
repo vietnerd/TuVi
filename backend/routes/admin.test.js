@@ -6,21 +6,29 @@ const express = require('express');
 const request = require('supertest');
 const { makeRouter, clean, parseLimit } = require('./admin');
 
-function build(overrides = {}) {
+function build(overrides = {}, { db = {}, firebaseAuth = {} } = {}) {
   const events = [];
   const app = express();
+  app.use(express.json());
   const opts = {
     sessionAuth: (req, _res, next) => { req.auth = { uid: 'admin-1' }; next(); },
-    requireAdmin: (req, _res, next) => { req.adminUser = { uid: 'admin-1', email: 'support@tuviai.net' }; next(); },
+    requireAdmin: (req, _res, next) => { req.adminUser = { uid: 'admin-1', email: 'support@tuviai.net', customClaims: { isAdmin: true } }; next(); },
+    requireSuperAdmin: (req, res, next) => {
+      if (req.adminUser?.customClaims?.isSuperAdmin === true) return next();
+      return res.status(403).json({ error: 'SUPER_ADMIN_REQUIRED' });
+    },
     rateLimiter: (_req, _res, next) => next(),
     audit: async event => { events.push(event); },
     loadCustomer: async input => ({ account: { uid: input.uid || 'customer-1', email: input.email || 'a@example.com' } }),
     loadPurchases: async () => [{ id: 'p1' }],
     loadPromos: async () => [{ id: 'promo1' }],
     loadMetrics: async () => ({ users: { total: 2 } }),
+    loadTraffic: async ({ days }) => ({ days, totals: { pageViews: 10 }, daily: [] }),
+    loadAdmins: async () => [{ uid: 'admin-1', email: 'support@tuviai.net', isSuperAdmin: true }],
+    loadAuditLogs: async () => [{ id: 'a1', action: 'admin.me' }],
     ...overrides,
   };
-  app.use('/api', makeRouter({ db: {}, firebaseAuth: {}, opts }));
+  app.use('/api', makeRouter({ db, firebaseAuth, opts }));
   app.use((err, _req, res, _next) => res.status(500).json({ error: err.message }));
   return { app, events };
 }
@@ -73,4 +81,69 @@ test('helpers serialize Firestore timestamps and constrain list limits', () => {
   assert.equal(parseLimit(undefined), 50);
   assert.equal(parseLimit('100'), 100);
   assert.equal(parseLimit('1.5'), null);
+});
+
+test('traffic endpoint validates days and returns traffic report for admins', async () => {
+  const { app, events } = build();
+  assert.equal((await request(app).get('/api/admin/traffic?days=0')).status, 400);
+  assert.equal((await request(app).get('/api/admin/traffic?days=91')).status, 400);
+  const res = await request(app).get('/api/admin/traffic?days=7');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.days, 7);
+  assert.equal(res.body.totals.pageViews, 10);
+  assert.equal(events[0].action, 'traffic.read');
+});
+
+test('super admin routes reject regular admin and allow super admin mutations with audit logs', async () => {
+  const { app: regularApp } = build();
+  assert.equal((await request(regularApp).get('/api/admin/admins')).status, 403);
+  assert.equal((await request(regularApp).get('/api/admin/audit-logs')).status, 403);
+
+  const claimUpdates = [];
+  const userUpdates = [];
+  const promoStore = new Map([['abcdef0123456789', { status: 'active' }]]);
+  const db = {
+    collection: (col) => ({
+      doc: (id) => ({
+        get: async () => ({ exists: col === 'promo_codes' && promoStore.has(id), data: () => promoStore.get(id) }),
+        update: async (patch) => { promoStore.set(id, { ...promoStore.get(id), ...patch }); },
+      }),
+    }),
+  };
+  const firebaseAuth = {
+    getUserByEmail: async (email) => ({ uid: 'u-target', email, emailVerified: true, disabled: false, customClaims: {} }),
+    getUser: async (uid) => ({ uid, email: 'cust@example.com', emailVerified: true, disabled: false, customClaims: {} }),
+    setCustomUserClaims: async (uid, claims) => { claimUpdates.push({ uid, claims }); },
+    updateUser: async (uid, patch) => { userUpdates.push({ uid, patch }); },
+    revokeRefreshTokens: async () => {},
+  };
+  const { app: superApp, events } = build({
+    requireAdmin: (req, _res, next) => {
+      req.adminUser = { uid: 'admin-1', email: 'support@tuviai.net', customClaims: { isAdmin: true, isSuperAdmin: true } };
+      next();
+    },
+  }, { db, firebaseAuth });
+
+  const me = await request(superApp).get('/api/admin/me');
+  assert.equal(me.body.isSuperAdmin, true);
+
+  const roleRes = await request(superApp).post('/api/admin/admins/role').send({ email: 'newadmin@example.com', role: 'admin' });
+  assert.equal(roleRes.status, 200);
+  assert.deepEqual(claimUpdates[0], { uid: 'u-target', claims: { isAdmin: true } });
+
+  const promoRes = await request(superApp).post('/api/admin/promos/abcdef0123456789/status').send({ status: 'disabled' });
+  assert.equal(promoRes.status, 200);
+  assert.equal(promoStore.get('abcdef0123456789').status, 'disabled');
+
+  const disableRes = await request(superApp).post('/api/admin/customer/u-cust/disable').send({ disabled: true });
+  assert.equal(disableRes.status, 200);
+  assert.deepEqual(userUpdates[0], { uid: 'u-cust', patch: { disabled: true } });
+
+  const selfDisable = await request(superApp).post('/api/admin/customer/admin-1/disable').send({ disabled: true });
+  assert.equal(selfDisable.status, 400);
+  assert.equal(selfDisable.body.error, 'CANNOT_DISABLE_SELF');
+
+  assert.ok(events.some(e => e.action === 'superadmin.role.update'));
+  assert.ok(events.some(e => e.action === 'superadmin.promo.status'));
+  assert.ok(events.some(e => e.action === 'superadmin.customer.disable'));
 });

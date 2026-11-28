@@ -2,10 +2,16 @@
 
 const express = require('express');
 const { makeSessionAuthMiddleware } = require('../middleware/sessionAuth');
-const { makeRequireAdminMiddleware } = require('../middleware/requireAdmin');
+const {
+  makeRequireAdminMiddleware,
+  makeRequireSuperAdminMiddleware,
+  hasAdminClaim,
+  hasSuperAdminClaim,
+} = require('../middleware/requireAdmin');
 const { makeDistributedRateLimiter } = require('../middleware/distributedRateLimit');
 const { getIdentityByUid } = require('../services/authIdentityService');
 const { recordAdminRead } = require('../services/adminAuditService');
+const { loadTrafficReport } = require('../services/trafficService');
 
 function clean(value) {
   if (value === undefined) return undefined;
@@ -104,7 +110,8 @@ async function loadCustomer(db, firebaseAuth, { uid, email }) {
       providers: (user.providerData || []).map(provider => provider.providerId),
       createdAt: user.metadata && user.metadata.creationTime || null,
       lastSignInAt: user.metadata && user.metadata.lastSignInTime || null,
-      isAdmin: user.customClaims && user.customClaims.isAdmin === true,
+      isAdmin: hasAdminClaim(user),
+      isSuperAdmin: hasSuperAdminClaim(user),
     },
     appUser: appUserDoc && appUserDoc.exists
       ? { id: appUserDoc.id, ...pick(appUserDoc.data(), ['display_name', 'account_status', 'locale', 'timezone', 'created_at', 'updated_at']) }
@@ -180,7 +187,8 @@ async function loadMetrics(db, firebaseAuth) {
       total: users.length,
       verified: users.filter(user => user.emailVerified).length,
       disabled: users.filter(user => user.disabled).length,
-      admins: users.filter(user => user.customClaims && user.customClaims.isAdmin === true).length,
+      admins: users.filter(hasAdminClaim).length,
+      superAdmins: users.filter(hasSuperAdminClaim).length,
       payingInLatestPurchases: payingUids.size,
     },
     purchases: {
@@ -199,16 +207,59 @@ function parseLimit(value, fallback = 50) {
   return parsed >= 1 && parsed <= 100 ? parsed : null;
 }
 
+function parseDays(value, fallback = 14) {
+  if (value === undefined) return fallback;
+  if (!/^\d+$/.test(String(value))) return null;
+  const parsed = Number(value);
+  return parsed >= 1 && parsed <= 90 ? parsed : null;
+}
+
+async function loadAdmins(firebaseAuth) {
+  const users = await listAllUsers(firebaseAuth);
+  return users
+    .filter(hasAdminClaim)
+    .map(u => ({
+      uid: u.uid,
+      email: u.email || null,
+      displayName: u.displayName || null,
+      disabled: u.disabled === true,
+      emailVerified: u.emailVerified === true,
+      isAdmin: true,
+      isSuperAdmin: hasSuperAdminClaim(u),
+      lastSignInAt: u.metadata && u.metadata.lastSignInTime || null,
+    }))
+    .sort((a, b) => Number(b.isSuperAdmin) - Number(a.isSuperAdmin) || String(a.email || '').localeCompare(String(b.email || '')));
+}
+
+async function loadAuditLogs(db, { limit }) {
+  const snap = await db.collection('admin_audit_logs')
+    .orderBy('createdAt', 'desc')
+    .limit(limit)
+    .get();
+  return docs(snap).map(row => ({
+    id: row.id,
+    adminUid: row.adminUid || null,
+    action: row.action || null,
+    targetUid: row.targetUid || null,
+    detail: row.detail ? clean(row.detail) : null,
+    createdAt: clean(row.createdAt),
+  }));
+}
+
 function makeRouter({ db, firebaseAuth, opts = {} }) {
   const router = express.Router();
   const sessionAuth = opts.sessionAuth || makeSessionAuthMiddleware(db, opts);
   const requireAdmin = opts.requireAdmin || makeRequireAdminMiddleware(firebaseAuth);
+  const requireSuperAdmin = opts.requireSuperAdmin || makeRequireSuperAdminMiddleware(firebaseAuth);
   const audit = opts.audit || (event => recordAdminRead(db, event));
   const services = {
     customer: opts.loadCustomer || (input => loadCustomer(db, firebaseAuth, input)),
     purchases: opts.loadPurchases || (input => loadPurchases(db, input)),
     promos: opts.loadPromos || (input => loadPromos(db, input)),
     metrics: opts.loadMetrics || (() => loadMetrics(db, firebaseAuth)),
+    traffic: opts.loadTraffic || (input => loadTrafficReport(db, { ...input, firebaseAuth })),
+    admins: opts.loadAdmins || (() => loadAdmins(firebaseAuth)),
+    auditLogs: opts.loadAuditLogs || (input => loadAuditLogs(db, input)),
   };
   const limiter = opts.rateLimiter || makeDistributedRateLimiter({
     db,
@@ -227,7 +278,17 @@ function makeRouter({ db, firebaseAuth, opts = {} }) {
       uid: req.adminUser.uid,
       email: req.adminUser.email || null,
       displayName: req.adminUser.displayName || null,
+      isAdmin: true,
+      isSuperAdmin: hasSuperAdminClaim(req.adminUser),
     });
+  });
+
+  router.get('/admin/traffic', async (req, res) => {
+    const days = parseDays(req.query.days);
+    if (!days) return res.status(400).json({ error: 'INVALID_DAYS' });
+    const traffic = await services.traffic({ days });
+    await audit({ adminUid: req.auth.uid, action: 'traffic.read', detail: { days } });
+    return res.json(traffic);
   });
 
   router.get('/admin/customer', async (req, res) => {
@@ -272,6 +333,144 @@ function makeRouter({ db, firebaseAuth, opts = {} }) {
     return res.json(metrics);
   });
 
+  // ── Super Admin Routes ────────────────────────────────────────────────────
+
+  router.get('/admin/admins', requireSuperAdmin, async (req, res) => {
+    const admins = await services.admins();
+    await audit({ adminUid: req.auth.uid, action: 'superadmin.admins.list' });
+    return res.json({ admins });
+  });
+
+  router.post('/admin/admins/role', requireSuperAdmin, async (req, res) => {
+    const body = req.body || {};
+    const uid = typeof body.uid === 'string' ? body.uid.trim() : '';
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const role = typeof body.role === 'string' ? body.role.trim() : '';
+    if ((!uid && !email) || (uid && email)) {
+      return res.status(400).json({ error: 'PROVIDE_EXACTLY_ONE_CUSTOMER_IDENTIFIER' });
+    }
+    if (!['none', 'admin', 'super_admin'].includes(role)) {
+      return res.status(400).json({ error: 'INVALID_ROLE' });
+    }
+
+    let target;
+    try {
+      target = uid ? await firebaseAuth.getUser(uid) : await firebaseAuth.getUserByEmail(email);
+    } catch (err) {
+      if (err && err.code === 'auth/user-not-found') {
+        return res.status(404).json({ error: 'CUSTOMER_NOT_FOUND' });
+      }
+      throw err;
+    }
+
+    if (target.uid === req.auth.uid && role !== 'super_admin') {
+      return res.status(400).json({ error: 'CANNOT_DEMOTE_SELF' });
+    }
+    if (role !== 'none' && target.disabled) {
+      return res.status(409).json({ error: 'ADMIN_ACCOUNT_DISABLED' });
+    }
+    if (role !== 'none' && !target.emailVerified) {
+      return res.status(409).json({ error: 'ADMIN_EMAIL_NOT_VERIFIED' });
+    }
+
+    const next = { ...(target.customClaims || {}) };
+    if (role === 'super_admin') {
+      next.isAdmin = true;
+      next.isSuperAdmin = true;
+    } else if (role === 'admin') {
+      next.isAdmin = true;
+      delete next.isSuperAdmin;
+    } else {
+      delete next.isAdmin;
+      delete next.isSuperAdmin;
+    }
+
+    await firebaseAuth.setCustomUserClaims(target.uid, next);
+    await audit({
+      adminUid: req.auth.uid,
+      action: 'superadmin.role.update',
+      targetUid: target.uid,
+      detail: { role },
+    });
+
+    return res.json({
+      ok: true,
+      uid: target.uid,
+      email: target.email || null,
+      isAdmin: next.isAdmin === true,
+      isSuperAdmin: next.isSuperAdmin === true,
+    });
+  });
+
+  router.post('/admin/promos/:codeHash/status', requireSuperAdmin, async (req, res) => {
+    const codeHash = String(req.params.codeHash || '').trim();
+    const status = typeof req.body?.status === 'string' ? req.body.status.trim() : '';
+    if (!/^[a-f0-9]{16,128}$/i.test(codeHash)) {
+      return res.status(400).json({ error: 'INVALID_PROMO_ID' });
+    }
+    if (status !== 'active' && status !== 'disabled') {
+      return res.status(400).json({ error: 'INVALID_PROMO_STATUS' });
+    }
+
+    const ref = db.collection('promo_codes').doc(codeHash);
+    const snap = await ref.get();
+    if (!snap.exists) return res.status(404).json({ error: 'PROMO_NOT_FOUND' });
+
+    const beforeStatus = snap.data().status || null;
+    await ref.update({ status, updatedAt: new Date() });
+    await audit({
+      adminUid: req.auth.uid,
+      action: 'superadmin.promo.status',
+      detail: { codeRef: codeHash.slice(0, 12), beforeStatus, afterStatus: status },
+    });
+
+    return res.json({ ok: true, id: codeHash, status });
+  });
+
+  router.post('/admin/customer/:uid/disable', requireSuperAdmin, async (req, res) => {
+    const targetUid = String(req.params.uid || '').trim();
+    const disabled = req.body?.disabled;
+    if (!targetUid || typeof disabled !== 'boolean') {
+      return res.status(400).json({ error: 'INVALID_INPUT' });
+    }
+    if (targetUid === req.auth.uid) {
+      return res.status(400).json({ error: 'CANNOT_DISABLE_SELF' });
+    }
+
+    let target;
+    try {
+      target = await firebaseAuth.getUser(targetUid);
+    } catch (err) {
+      if (err && err.code === 'auth/user-not-found') {
+        return res.status(404).json({ error: 'CUSTOMER_NOT_FOUND' });
+      }
+      throw err;
+    }
+
+    if (disabled && hasSuperAdminClaim(target)) {
+      return res.status(403).json({ error: 'CANNOT_DISABLE_SUPER_ADMIN' });
+    }
+
+    await firebaseAuth.updateUser(targetUid, { disabled });
+    if (disabled && typeof firebaseAuth.revokeRefreshTokens === 'function') {
+      await firebaseAuth.revokeRefreshTokens(targetUid).catch(() => {});
+    }
+    await audit({
+      adminUid: req.auth.uid,
+      action: disabled ? 'superadmin.customer.disable' : 'superadmin.customer.enable',
+      targetUid,
+    });
+
+    return res.json({ ok: true, uid: targetUid, disabled });
+  });
+
+  router.get('/admin/audit-logs', requireSuperAdmin, async (req, res) => {
+    const limit = parseLimit(req.query.limit);
+    if (!limit) return res.status(400).json({ error: 'INVALID_LIMIT' });
+    const logs = await services.auditLogs({ limit });
+    return res.json({ logs });
+  });
+
   return router;
 }
 
@@ -279,8 +478,11 @@ module.exports = {
   makeRouter,
   clean,
   parseLimit,
+  parseDays,
   loadCustomer,
   loadPurchases,
   loadPromos,
   loadMetrics,
+  loadAdmins,
+  loadAuditLogs,
 };

@@ -2,16 +2,18 @@
 
 const crypto = require('node:crypto');
 
-// Admin data reads contain personal and billing information. Keep a small,
-// append-only trail without recording the searched email or returned data.
-async function recordAdminRead(db, { adminUid, action, targetUid = null, now = new Date(), generateId = crypto.randomUUID }) {
+// Admin data reads and Super Admin mutations are recorded in an append-only
+// trail without recording searched emails or sensitive billing payloads.
+async function recordAdminRead(db, { adminUid, action, targetUid = null, detail = null, now = new Date(), generateId = crypto.randomUUID }) {
   if (!adminUid || !action) throw new Error('INVALID_ADMIN_AUDIT_EVENT');
-  await db.collection('admin_audit_logs').doc(generateId()).create({
+  const entry = {
     adminUid,
     action,
     targetUid,
     createdAt: now,
-  });
+  };
+  if (detail && typeof detail === 'object') entry.detail = detail;
+  await db.collection('admin_audit_logs').doc(generateId()).create(entry);
 }
 
 module.exports = { recordAdminRead };
