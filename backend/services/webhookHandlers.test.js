@@ -423,6 +423,57 @@ test('handleStripeSubscriptionDeleted: missing metadata returns handled:false, n
   assert.equal(db._get('users/uid_1/subscriptions/tuvi'), undefined);
 });
 
+test('handleStripeSubscriptionDeleted: bundle metadata.quotas cancels every bundle subscription key', async () => {
+  const db = makeMemoryDb();
+  db._store.set('users/uid_1/subscriptions/tuvi', { status: 'active', periodNumber: 2 });
+  db._store.set('users/uid_1/subscriptions/phongthuy', { status: 'active', periodNumber: 2 });
+  const event = makeSubscriptionDeletedEvent({
+    data: {
+      object: {
+        id: 'sub_bundle_1',
+        metadata: {
+          uid: 'uid_1',
+          productId: 'tuviai.bundle.monthly',
+          quotas: JSON.stringify({ tuvi: 10, phongthuy: 4 }),
+        },
+      },
+    },
+  });
+
+  const result = await handleStripeSubscriptionDeleted(db, event);
+
+  assert.deepEqual(result, { handled: true });
+  assert.equal(db._get('users/uid_1/subscriptions/tuvi').status, 'canceled');
+  assert.equal(db._get('users/uid_1/subscriptions/tuvi').periodNumber, 2);
+  assert.equal(db._get('users/uid_1/subscriptions/phongthuy').status, 'canceled');
+  assert.equal(db._get('users/uid_1/subscriptions/phongthuy').periodNumber, 2);
+});
+
+test('handleStripeSubscriptionDeleted: legacy tuvi_answers bundle also cancels migrated tuvi key without creating missing docs', async () => {
+  const db = makeMemoryDb();
+  db._store.set('users/uid_1/subscriptions/tuvi', { status: 'active', periodNumber: 3 });
+  db._store.set('users/uid_1/subscriptions/phongthuy', { status: 'active', periodNumber: 3 });
+  const event = makeSubscriptionDeletedEvent({
+    data: {
+      object: {
+        id: 'sub_legacy_bundle',
+        metadata: {
+          uid: 'uid_1',
+          productId: 'tuviai.bundle.monthly',
+          quotas: JSON.stringify({ tuvi_answers: 10, phongthuy: 4 }),
+        },
+      },
+    },
+  });
+
+  const result = await handleStripeSubscriptionDeleted(db, event);
+
+  assert.deepEqual(result, { handled: true });
+  assert.equal(db._get('users/uid_1/subscriptions/tuvi').status, 'canceled');
+  assert.equal(db._get('users/uid_1/subscriptions/phongthuy').status, 'canceled');
+  assert.equal(db._get('users/uid_1/subscriptions/tuvi_answers'), undefined, 'must not create ghost docs for absent keys');
+});
+
 test('extractCodeFromContent: extracts DH reference code from transfer content', () => {
   assert.equal(
     extractCodeFromContent('Bank transfer for DHA1B2C3D4E5F6 thank you'),
@@ -616,4 +667,44 @@ test('handleSePayCallback: sendEmail throwing does not fail the webhook handler'
   });
 
   assert.deepEqual(result, { handled: true });
+});
+
+test('handleSePayCallback: numeric payload.id is coerced to string for Firestore doc ID safety', async () => {
+  const db = makeMemoryDb();
+  seedBankPurchase(db);
+  let captured;
+
+  const result = await handleSePayCallback(db, {
+    id: 92704,
+    referenceCode: 881234,
+    transferType: 'in',
+    code: 'DHA1B2C3D4E5F6',
+    transferAmount: 99000,
+  }, {
+    completePurchase: async (_db, args) => { captured = args; return { idempotent: false, purchaseId: args.purchaseId }; },
+  });
+
+  assert.deepEqual(result, { handled: true });
+  assert.strictEqual(captured.providerEventId, '92704');
+  assert.strictEqual(captured.gatewayEventId, '92704');
+  assert.strictEqual(captured.providerTransactionId, '881234');
+});
+
+test('handleSePayCallback: outgoing transferType "out" is ignored and does not complete purchase', async () => {
+  const db = makeMemoryDb();
+  seedBankPurchase(db);
+  let called = false;
+
+  const result = await handleSePayCallback(db, {
+    id: 92705,
+    referenceCode: 'OUT_1',
+    transferType: 'out',
+    code: 'DHA1B2C3D4E5F6',
+    transferAmount: 99000,
+  }, {
+    completePurchase: async () => { called = true; return { idempotent: false, purchaseId: 'pur_bank_1' }; },
+  });
+
+  assert.deepEqual(result, { handled: false });
+  assert.equal(called, false);
 });

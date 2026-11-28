@@ -69,9 +69,12 @@ function makeRouter({
   router.post('/land/analyze', sessionAuth, async (req, res) => {
     const uid = req.auth.uid;
     try {
-      const { polygon, heading, elevationGrid, hasShaChi, nearbyFeatures, surveyAnswers, ownerInfo } = req.body;
-      if (!polygon || polygon.length < 3) return res.status(400).json({ success: false, message: 'Cần ít nhất 3 điểm GPS cho polygon' });
-      if (heading === undefined) return res.status(400).json({ success: false, message: 'Thiếu heading' });
+      const { polygon, heading, elevationGrid, hasShaChi, nearbyFeatures, surveyAnswers, ownerInfo } = req.body || {};
+      if (!Array.isArray(polygon) || polygon.length < 3) return res.status(400).json({ success: false, message: 'Cần ít nhất 3 điểm GPS cho polygon' });
+      const numericHeading = Number(heading);
+      if (heading === undefined || heading === null || heading === '' || !Number.isFinite(numericHeading)) {
+        return res.status(400).json({ success: false, message: 'Thiếu heading hợp lệ' });
+      }
 
       const quota = await consumeQuota(db, uid, SUBSCRIPTION_KEY, new Date());
       if (!quota.allowed) {
@@ -79,11 +82,11 @@ function makeRouter({
       }
 
       try {
-        const directionName = headingToDirectionName(heading);
-        const geometry = analyzeLandGeometry({ polygon, heading, elevationGrid, hasShaChi, nearbyFeatures, surveyAnswers });
+        const directionName = headingToDirectionName(numericHeading);
+        const geometry = analyzeLandGeometry({ polygon, heading: numericHeading, elevationGrid, hasShaChi, nearbyFeatures, surveyAnswers });
 
         const reading = await callDeepSeekLand({
-          heading, directionName,
+          heading: numericHeading, directionName,
           geometry: geometry.geometry,
           elevationPatterns: geometry.elevationPatterns,
           shaChiFactors: geometry.shaChiFactors,
@@ -105,16 +108,19 @@ function makeRouter({
       }
     } catch (e) {
       console.error('❌ Land analyze error:', e.message);
-      res.status(500).json({ success: false, message: e.message });
+      res.status(500).json({ success: false, message: 'Lỗi phân tích phong thủy đất.' });
     }
   });
 
   router.post('/house/analyze', sessionAuth, async (req, res) => {
     const uid = req.auth.uid;
     try {
-      const { heading, buildingType, floors, staircasePosition, ownerBirthYear, ownerGender, purpose } = req.body;
-      if (heading === undefined) return res.status(400).json({ success: false, message: 'Thiếu heading' });
-      if (!buildingType) return res.status(400).json({ success: false, message: 'Thiếu buildingType' });
+      const { heading, buildingType, floors, staircasePosition, ownerBirthYear, ownerGender, purpose } = req.body || {};
+      const numericHeading = Number(heading);
+      if (heading === undefined || heading === null || heading === '' || !Number.isFinite(numericHeading)) {
+        return res.status(400).json({ success: false, message: 'Thiếu heading hợp lệ' });
+      }
+      if (!buildingType || typeof buildingType !== 'string') return res.status(400).json({ success: false, message: 'Thiếu buildingType' });
 
       const quota = await consumeQuota(db, uid, SUBSCRIPTION_KEY, new Date());
       if (!quota.allowed) {
@@ -122,10 +128,10 @@ function makeRouter({
       }
 
       try {
-        const dirName = headingToDirection(heading);
+        const dirName = headingToDirection(numericHeading);
         const dirInfo = DIRECTION_INFO[dirName];
 
-        const analysis = await callDeepSeekHouse({ heading, buildingType, floors, staircasePosition, ownerBirthYear, ownerGender, purpose });
+        const analysis = await callDeepSeekHouse({ heading: numericHeading, buildingType, floors, staircasePosition, ownerBirthYear, ownerGender, purpose });
 
         return res.json({
           success: true,
@@ -138,7 +144,7 @@ function makeRouter({
       }
     } catch (e) {
       console.error('❌ House analyze error:', e.message);
-      res.status(500).json({ success: false, message: e.message });
+      res.status(500).json({ success: false, message: 'Lỗi phân tích phong thủy nhà.' });
     }
   });
 

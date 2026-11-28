@@ -265,3 +265,26 @@ test('land/analyze and house/analyze consume from the SAME shared quota pool', a
 
   await close();
 });
+
+test('house/analyze: rejects non-numeric heading with 400 before consuming quota, accepts negative/string heading', async () => {
+  const { headingToDirection } = require('../housePhongThuService');
+  assert.equal(headingToDirection(-10), 'BẮC');
+  assert.equal(headingToDirection('180'), 'NAM');
+  assert.equal(headingToDirection(720), 'BẮC');
+
+  const db = makeMemoryDb();
+  seedActiveSub(db);
+  let capturedHeading;
+  const { req, close } = await startServer(makeTestApp(db, {
+    callDeepSeekHouse: async (arg) => { capturedHeading = arg.heading; return 'ok'; },
+  }));
+
+  const bad = await req('POST', '/api/house/analyze', { heading: 'not-a-number', buildingType: 'single' });
+  assert.equal(bad.status, 400);
+  assert.equal(db._get(SUB_PATH).usageThisPeriod, 0, 'bad heading must not burn quota');
+
+  const good = await req('POST', '/api/house/analyze', { heading: '-15', buildingType: 'single' });
+  assert.equal(good.status, 200);
+  assert.strictEqual(capturedHeading, -15);
+  await close();
+});

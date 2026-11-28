@@ -1390,33 +1390,82 @@
       }
     }
 
-    function pdfDocumentHtml(html) {
-      return `<header class="pdf-header"><strong>TỬ VI AI</strong><span>Luận Giải Vận Mệnh</span></header><main><div class="pdf-title"><h1>Luận Giải Vận Mệnh Tổng Hợp</h1><p>Tử Vi Đẩu Số · Chỉ Tay · Coi Tướng · AI DeepSeek</p></div><div class="pdf-prose">${html}</div></main><footer class="pdf-footer"><a href="https://tuviai.net/app/">tuviai.net/app/</a><span>${new Date().toLocaleDateString('vi-VN')}</span></footer>`;
+    function escapePdfText(str) {
+      return String(str ?? "").replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[ch]);
     }
 
-    const PDF_PROSE_CSS = `@page{size:A4;margin:15mm}#pdf-root{display:flex;flex-direction:column;min-height:100%}main{flex:1}.pdf-header,.pdf-footer{display:flex;justify-content:space-between;color:#7b4f25;font:10px Arial,sans-serif;letter-spacing:.05em}.pdf-header{border-bottom:1px solid #c9a96e;padding-bottom:4mm;margin-bottom:6mm}.pdf-header strong{color:#8b2020}.pdf-footer{border-top:1px solid #c9a96e;padding-top:4mm;margin-top:8mm}.pdf-footer a{color:#8b2020}.pdf-title{text-align:center;margin-bottom:22px;padding-bottom:14px;border-bottom:2.5px solid #8b2020}.pdf-title h1{font-size:21px;color:#8b2020;margin:0 0 5px}.pdf-title p{font-size:11px;color:#6b4c1e;margin:0;letter-spacing:.06em}.pdf-prose section{break-before:page;page-break-before:always}.pdf-prose section:first-child{break-before:auto;page-break-before:auto}.pdf-prose h2{color:#8b2020;font-size:17px;margin:0 0 10px;border-bottom:1px solid #e0c87a;padding-bottom:5px;break-after:avoid;page-break-after:avoid}.pdf-prose h3{color:#5a3010;font-size:14px;margin:14px 0 5px;break-after:avoid;page-break-after:avoid}.pdf-prose p{margin:0 0 9px;orphans:3;widows:3}.pdf-prose strong{color:#5a2010}.pdf-prose ul,.pdf-prose ol{padding-left:20px;margin:0 0 9px}.pdf-prose li{margin-bottom:3px;break-inside:avoid;page-break-inside:avoid}`;
+    function pdfDocumentHtml(html) {
+      return `<header class="pdf-header"><strong>TỬ VI AI</strong><span>Luận Giải Vận Mệnh</span></header><main><div class="pdf-title"><h1>Luận Giải Vận Mệnh Tổng Hợp</h1><p>Tử Vi Đẩu Số · Chỉ Tay · Coi Tướng · AI DeepSeek</p></div><div class="pdf-prose">${html}</div></main><footer class="pdf-footer"><a href="https://tuviai.net/app/">tuviai.net/app/</a><span>${escapePdfText(new Date().toLocaleDateString('vi-VN'))}</span></footer>`;
+    }
+
+    // Use standard block layout for #pdf-root (never display:flex on a
+    // multi-page root container): Chromium/WebKit print engines fail to
+    // fragment flex containers that contain break-before:page sections,
+    // which caused the print preview to render blank white pages.
+    const PDF_PROSE_CSS = `@page{size:A4;margin:15mm}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff;color:#1a1208;font-family:Georgia,'Times New Roman',serif;font-size:13.5px;line-height:1.72}#pdf-root{display:block;width:100%}main{display:block}.pdf-header,.pdf-footer{display:flex;justify-content:space-between;color:#7b4f25;font:10px Arial,sans-serif;letter-spacing:.05em}.pdf-header{border-bottom:1px solid #c9a96e;padding-bottom:4mm;margin-bottom:6mm}.pdf-header strong{color:#8b2020}.pdf-footer{border-top:1px solid #c9a96e;padding-top:4mm;margin-top:10mm}.pdf-footer a{color:#8b2020}.pdf-title{text-align:center;margin-bottom:22px;padding-bottom:14px;border-bottom:2.5px solid #8b2020}.pdf-title h1{font-size:21px;color:#8b2020;margin:0 0 5px}.pdf-title p{font-size:11px;color:#6b4c1e;margin:0;letter-spacing:.06em}.pdf-prose section{display:block;break-before:page;page-break-before:always}.pdf-prose section:first-child{break-before:auto;page-break-before:auto}.pdf-prose h2{color:#8b2020;font-size:17px;margin:0 0 10px;border-bottom:1px solid #e0c87a;padding-bottom:5px;break-after:avoid;page-break-after:avoid}.pdf-prose h3{color:#5a3010;font-size:14px;margin:14px 0 5px;break-after:avoid;page-break-after:avoid}.pdf-prose p{margin:0 0 9px;orphans:3;widows:3}.pdf-prose strong{color:#5a2010}.pdf-prose ul,.pdf-prose ol{padding-left:20px;margin:0 0 9px}.pdf-prose li{margin-bottom:3px;break-inside:avoid;page-break-inside:avoid}@media screen{body{max-width:794px;margin:24px auto;padding:40px 45px;box-shadow:0 0 18px #bbb}}@media print{body{max-width:none;margin:0;padding:0;box-shadow:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}#pdf-root,main,.pdf-prose{display:block!important;height:auto!important;min-height:0!important;overflow:visible!important}}`;
+
+    function buildFullPrintDoc(safeHtml) {
+      return `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Luận Giải Vận Mệnh</title><style>${PDF_PROSE_CSS}</style></head><body><div id="pdf-root">${pdfDocumentHtml(safeHtml)}</div></body></html>`;
+    }
 
     // Native browser printing keeps Vietnamese text as real text and lets the
-    // print engine paginate it. The old html2canvas path rasterized a clipped
-    // zero-height node, which is why exported files contained only header/footer.
+    // print engine paginate it. Write the complete DOCTYPE document before
+    // document.close() so the print engine always sees fully parsed DOM; fall
+    // back to a hidden iframe if popups are blocked.
     function printReading(safeHtml) {
-      const w = window.open("", "_blank");
-      if (!w) {
-        setPdfMsg("Không tải được PDF và trình duyệt chặn cửa sổ in. Hãy cho phép popup rồi thử lại.");
+      if (!safeHtml || !safeHtml.trim()) {
+        setPdfMsg("Chưa có nội dung luận giải để xuất PDF.");
         return;
       }
-      w.document.write(`<html lang="vi"><head><meta charset="utf-8"><title>Luận Giải Vận Mệnh</title><style>*{box-sizing:border-box}body{font-family:Georgia,'Times New Roman',serif;font-size:13.5px;line-height:1.72;color:#1a1208;margin:0;background:#fff}${PDF_PROSE_CSS}@media screen{body{max-width:794px;margin:24px auto;padding:40px 45px;box-shadow:0 0 18px #bbb}#pdf-root{min-height:calc(100vh - 80px)}}</style></head><body><div id="pdf-root"></div></body></html>`);
-      w.document.close();
-      w.document.getElementById('pdf-root').innerHTML = pdfDocumentHtml(safeHtml);
-      w.focus();
-      setTimeout(() => { try { w.print(); } catch (_) {} }, 500);
-      setPdfMsg("Đã mở bản in — chọn “Lưu thành PDF” trong hộp thoại in.");
+      const fullDoc = buildFullPrintDoc(safeHtml);
+      const triggerPrint = (targetWin, cleanup) => {
+        let printed = false;
+        const run = () => {
+          if (printed) return;
+          printed = true;
+          try { targetWin.focus(); targetWin.print(); } catch (_) {}
+          if (cleanup) setTimeout(cleanup, 1500);
+        };
+        if (typeof targetWin.requestAnimationFrame === "function") {
+          targetWin.requestAnimationFrame(() => targetWin.requestAnimationFrame(run));
+        }
+        setTimeout(run, 350);
+      };
+
+      const w = window.open("", "_blank");
+      if (w) {
+        w.document.open();
+        w.document.write(fullDoc);
+        w.document.close();
+        triggerPrint(w);
+        setPdfMsg("Đã mở bản in — chọn “Lưu thành PDF” trong hộp thoại in.");
+        return;
+      }
+
+      // Popup blocked fallback: print via a hidden same-origin iframe.
+      const iframe = document.createElement("iframe");
+      iframe.setAttribute("aria-hidden", "true");
+      iframe.style.cssText = "position:fixed;width:1px;height:1px;border:0;opacity:0;pointer-events:none;left:-9999px;top:0";
+      document.body.appendChild(iframe);
+      const idoc = iframe.contentDocument || iframe.contentWindow?.document;
+      if (!idoc || !iframe.contentWindow) {
+        iframe.remove();
+        setPdfMsg("Trình duyệt chặn cửa sổ in. Hãy cho phép popup rồi thử lại.");
+        return;
+      }
+      idoc.open();
+      idoc.write(fullDoc);
+      idoc.close();
+      triggerPrint(iframe.contentWindow, () => iframe.remove());
+      setPdfMsg("Đã mở hộp thoại in — chọn “Lưu thành PDF”.");
     }
 
     async function handlePDF() {
       setPdfMsg("");
       const html = showAll
-        ? bundleCards.map(card => `<section><h2>${card.number}. ${card.title}</h2>${card.html}</section>`).join('')
+        ? bundleCards.map(card => `<section><h2>${card.number}. ${escapePdfText(card.title)}</h2>${card.html}</section>`).join('')
         : renderSafeMarkdown(readingText || "");
       printReading(html);
     }
@@ -3082,10 +3131,18 @@
       await signInWithFirebase(idToken, user.uid);
     }
 
+    function safeSameOriginPath(raw) {
+      if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) return "";
+      try {
+        const u = new URL(raw, window.location.origin);
+        return u.origin === window.location.origin ? (u.pathname + u.search + u.hash) : "";
+      } catch (_) { return ""; }
+    }
+
     async function handleCheckoutIdentityReady() {
       await loadProfiles();
-      const target = accountReturnToRef.current;
-      if (target && target.startsWith("/") && !target.startsWith("//")) {
+      const target = safeSameOriginPath(accountReturnToRef.current);
+      if (target) {
         accountReturnToRef.current = "";
         window.location.assign(target);
         return;
@@ -3110,9 +3167,7 @@
       if (params.get("account") !== "1") return;
       const returnedFromVerification = params.get("emailVerified") === "1";
       const requestedReturn = params.get("returnTo") || "";
-      accountReturnToRef.current = requestedReturn.startsWith("/") && !requestedReturn.startsWith("//")
-        ? requestedReturn
-        : "";
+      accountReturnToRef.current = safeSameOriginPath(requestedReturn);
       params.delete("account");
       params.delete("returnTo");
       params.delete("emailVerified");

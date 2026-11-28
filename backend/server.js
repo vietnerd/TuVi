@@ -258,12 +258,31 @@ app.post('/api/webhooks/stripe', bodyParser.raw({ type: 'application/json' }), a
 
 app.use(bodyParser.json({ limit: '10mb' }));
 
+function timingSafeStringEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false;
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 app.post('/api/webhooks/zalopay', async (req, res) => {
   const result = {};
   try {
-    const mac = crypto.createHmac('sha256', process.env.ZALOPAY_MAC_KEY || '').update(req.body.data).digest('hex');
-    if (req.body.mac !== mac) return res.json({ return_code: -1, return_message: 'mac not match' });
-    const dataJson = JSON.parse(req.body.data);
+    const macKey = process.env.ZALOPAY_MAC_KEY;
+    if (!macKey) {
+      return res.status(503).json({ return_code: -1, return_message: 'zalopay not configured' });
+    }
+    const rawData = req.body && req.body.data;
+    const providedMac = req.body && req.body.mac;
+    if (typeof rawData !== 'string' || typeof providedMac !== 'string') {
+      return res.status(400).json({ return_code: -1, return_message: 'invalid payload' });
+    }
+    const mac = crypto.createHmac('sha256', macKey).update(rawData).digest('hex');
+    if (!timingSafeStringEqual(providedMac.toLowerCase(), mac.toLowerCase())) {
+      return res.json({ return_code: -1, return_message: 'mac not match' });
+    }
+    const dataJson = JSON.parse(rawData);
     const { handled } = await handleZaloPayCallback(db, dataJson);
     // Same principle as the Stripe webhook above — no matching pending
     // purchase must grant nothing, not fall back to the retired orchestrator.
@@ -277,8 +296,9 @@ app.post('/api/webhooks/zalopay', async (req, res) => {
 app.post('/api/webhooks/sepay', async (req, res) => {
   try {
     const authHeader = req.headers.authorization || '';
-    const expected = `Apikey ${process.env.SEPAY_API_KEY || ''}`;
-    if (!process.env.SEPAY_API_KEY || authHeader !== expected) {
+    const apiKey = process.env.SEPAY_API_KEY;
+    const expected = apiKey ? `Apikey ${apiKey}` : '';
+    if (!apiKey || !timingSafeStringEqual(authHeader, expected)) {
       return res.status(401).json({ success: false });
     }
     await handleSePayCallback(db, req.body);
@@ -325,21 +345,53 @@ app.get('/api/config/stripe', (_req, res) => {
   return res.json({ publishableKey });
 });
 
+const ALLOWED_PROFILE_FIELDS = [
+  'birthday', 'birthHour', 'birthDate', 'birthMinute', 'lunarDate',
+  'gender', 'displayName', 'name', 'fullName',
+  'ziweiData', 'handFeatures', 'faceFeatures', 'janovaRawOutput',
+];
+
 app.post('/api/users/:userId/profile', sessionAuth, async (req, res) => {
   const { userId } = req.params;
   if (req.auth.uid !== userId) {
     return res.status(403).json({ error: 'FORBIDDEN' });
   }
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  // Strict field allowlist: prevents clients from writing server-managed fields
+  // (freeSlot, freeAnswer, readingBundle, readingPreviews) or stuffing arbitrary
+  // unbounded payloads into Firestore.
+  const profileBody = {};
+  for (const key of ALLOWED_PROFILE_FIELDS) {
+    if (body[key] !== undefined) profileBody[key] = body[key];
+  }
+  if (typeof profileBody.displayName === 'string') {
+    profileBody.displayName = profileBody.displayName.trim().slice(0, 120);
+  }
+  if (JSON.stringify(profileBody).length > 512 * 1024) {
+    return res.status(413).json({ error: 'PROFILE_TOO_LARGE' });
+  }
+
   const userRef = db.collection('users').doc(userId);
   const profileRef = userRef.collection('profiles').doc('current');
   const now = new Date().toISOString();
 
-  // freeSlot/freeAnswer are server-managed anti-farming state — a scripted
-  // client must not be able to reset its own free-answer claim by writing
-  // them through this merge.
-  const { freeSlot: _freeSlot, freeAnswer: _freeAnswer, ...profileBody } = req.body || {};
-  await userRef.set({ uid: userId, accountType: req.body.accountType || 'anonymous', authProvider: req.body.authProvider || 'anonymous', paymentStatus: 'unpaid', currentTier: 'free', updatedAt: now, createdAt: now }, { merge: true });
-  await profileRef.set(profileBody, { merge: true });
+  // Preserve existing paymentStatus, currentTier, accountType, and createdAt on
+  // returning users instead of clobbering them with default/client-supplied values.
+  const userSnap = await userRef.get();
+  if (!userSnap.exists) {
+    await userRef.set({
+      uid: userId,
+      accountType: 'anonymous',
+      authProvider: 'anonymous',
+      paymentStatus: 'unpaid',
+      currentTier: 'free',
+      createdAt: now,
+      updatedAt: now,
+    });
+  } else {
+    await userRef.set({ uid: userId, updatedAt: now }, { merge: true });
+  }
+  await profileRef.set({ ...profileBody, updatedAt: now }, { merge: true });
   res.json({ ok: true });
 });
 
@@ -429,8 +481,18 @@ app.post('/api/reading/generate', requireLegacyTestRoutes, sessionAuth, async (r
   }
 });
 
+const previewsUidLimiter = makeDistributedRateLimiter({
+  db, windowMs: 60 * 60 * 1000, max: 12,
+  keyFn: req => req.auth?.uid && `previews:uid:${req.auth.uid}`, errorCode: 'RATE_LIMITED',
+});
+const previewsIpLimiter = makeDistributedRateLimiter({
+  db, windowMs: 60 * 60 * 1000, max: 40,
+  keyFn: req => `previews:ip:${clientIp(req)}`, errorCode: 'RATE_LIMITED',
+});
+const inFlightPreviews = new Map();
+
 // Real, profile-specific short readings shown on the eight result cards.
-app.post('/api/profiles/:profileId/previews', appCheckGuard, sessionAuth, async (req, res) => {
+app.post('/api/profiles/:profileId/previews', appCheckGuard, sessionAuth, previewsUidLimiter, previewsIpLimiter, async (req, res) => {
   try {
     const profileRef = db.collection('users').doc(req.auth.uid).collection('profiles').doc(req.params.profileId);
     const snap = await profileRef.get();
@@ -441,8 +503,17 @@ app.post('/api/profiles/:profileId/previews', appCheckGuard, sessionAuth, async 
     }
     // lang only affects a brand-new generation, same caveat as free/paid-answer.
     const lang = req.body?.lang === 'en' ? 'en' : 'vi';
-    const previews = await callDeepSeekForPreviews(data, lang);
-    await profileRef.update({ readingPreviews:previews, readingPreviewsCreatedAt:new Date() });
+    const flightKey = `${req.auth.uid}:${req.params.profileId}:${lang}`;
+    let pending = inFlightPreviews.get(flightKey);
+    if (!pending) {
+      pending = (async () => {
+        const generated = await callDeepSeekForPreviews(data, lang);
+        await profileRef.update({ readingPreviews:generated, readingPreviewsCreatedAt:new Date() });
+        return generated;
+      })().finally(() => inFlightPreviews.delete(flightKey));
+      inFlightPreviews.set(flightKey, pending);
+    }
+    const previews = await pending;
     return res.json({ previews, cached:false });
   } catch (error) {
     console.error('[reading-previews]', error.message);
@@ -925,9 +996,13 @@ app.use('/api', makeEmailPreferencesRouter({ db }));
 app.use('/api', makeAdminRouter({ db, firebaseAuth: admin.auth() }));
 // App Check on the remaining AI-cost paths (previews/vision are guarded at
 // their inline definitions above; iching below).
+const ichingIpLimiter = makeDistributedRateLimiter({
+  db, windowMs: 60 * 60 * 1000, max: 12,
+  keyFn: req => `iching:ip:${clientIp(req)}`, errorCode: 'RATE_LIMITED',
+});
 app.use('/api/profiles/:profileId/free-answer', appCheckGuard);
 app.use('/api/profiles/:profileId/question-answer', appCheckGuard);
-app.use('/api/iching/interpret', appCheckGuard);
+app.use('/api/iching/interpret', appCheckGuard, ichingIpLimiter);
 app.use('/api', makeFreeAnswerRouter({
   db,
   firebaseAuth: admin.auth(),

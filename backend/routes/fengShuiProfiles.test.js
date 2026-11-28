@@ -66,3 +66,39 @@ test('profile routes reject a different account uid', async () => {
   try { const response=await api.request('GET','/api/users/u2/feng-shui-profiles'); assert.equal(response.status,403); }
   finally { await api.close(); }
 });
+
+test('profile creation enforces payload size limit and per-user profile count cap', async () => {
+  const db = makeDb();
+  const app = express(); app.use(express.json({ limit: '1mb' }));
+  app.use('/api', makeRouter({
+    db,
+    opts: {
+      sessionAuth: (req, _res, next) => { req.auth = { uid: 'u1' }; next(); },
+      maxProfiles: 2,
+      maxProfileBytes: 500,
+    },
+  }));
+  const server = http.createServer(app);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  const request = (method, path, body) => new Promise((resolve, reject) => {
+    const raw = JSON.stringify(body);
+    const req = http.request({ hostname: '127.0.0.1', port, path, method, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(raw) } }, res => {
+      let out = ''; res.on('data', c => out += c); res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(out || '{}') }));
+    });
+    req.on('error', reject); req.write(raw); req.end();
+  });
+  try {
+    const big = await request('POST', '/api/users/u1/feng-shui-profiles', { kind: 'house', result: { text: 'x'.repeat(600) } });
+    assert.equal(big.status, 413);
+    assert.equal(big.body.error, 'PROFILE_TOO_LARGE');
+
+    assert.equal((await request('POST', '/api/users/u1/feng-shui-profiles', { kind: 'house' })).status, 200);
+    assert.equal((await request('POST', '/api/users/u1/feng-shui-profiles', { kind: 'land' })).status, 200);
+    const third = await request('POST', '/api/users/u1/feng-shui-profiles', { kind: 'house' });
+    assert.equal(third.status, 409);
+    assert.equal(third.body.error, 'PROFILE_LIMIT_REACHED');
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});

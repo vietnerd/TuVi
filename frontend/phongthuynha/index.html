@@ -1045,14 +1045,22 @@ function resetAll() {
   goTo('hero');
 }
 
-function exportPdfNha() {
-  const dir = document.getElementById('res-direction').textContent;
-  const trigram = document.getElementById('res-trigram').textContent;
-  const headingTxt = document.getElementById('res-heading-txt').textContent;
-  const analysisHtml = document.getElementById('analysis-content').innerHTML;
-  const date = new Date().toLocaleDateString('vi-VN');
+function escapeHtmlPdf(str) {
+  return String(str ?? '').replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[ch]);
+}
 
-  const css = `@page{size:A4;margin:15mm}*{box-sizing:border-box}body{font-family:Georgia,'Times New Roman',serif;font-size:13px;line-height:1.75;color:#1a1208;margin:0;background:#fff}#wrap{display:flex;flex-direction:column;min-height:100%}.pdf-header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #c9a96e;padding-bottom:4mm;margin-bottom:6mm;color:#7b4f25;font-size:10px;letter-spacing:.05em}.pdf-header strong{color:#8b2020;font-size:11px}.pdf-footer{display:flex;justify-content:space-between;border-top:1px solid #c9a96e;padding-top:4mm;margin-top:8mm;color:#7b4f25;font-size:10px}.pdf-footer a{color:#8b2020}.pdf-title{text-align:center;margin-bottom:20px;padding-bottom:12px;border-bottom:2px solid #8b2020}.pdf-title h1{font-size:19px;color:#8b2020;margin:0 0 4px}.pdf-title p{font-size:11px;color:#6b4c1e;margin:0}.main{flex:1}.result-prose h2{color:#8b6914;font-size:16px;margin:18px 0 8px;padding-bottom:4px;border-bottom:1px solid #e0c87a}.result-prose h3{color:#8b2020;font-size:14px;margin:12px 0 5px}.result-prose p{margin:0 0 9px;orphans:3;widows:3}.result-prose strong{color:#5a2010}.result-prose ul,.result-prose ol{padding-left:18px;margin:0 0 9px}.result-prose li{margin-bottom:3px}`;
+function exportPdfNha() {
+  const dir = escapeHtmlPdf(document.getElementById('res-direction').textContent);
+  const trigram = escapeHtmlPdf(document.getElementById('res-trigram').textContent);
+  const headingTxt = escapeHtmlPdf(document.getElementById('res-heading-txt').textContent);
+  const analysisHtml = document.getElementById('analysis-content').innerHTML;
+  const date = escapeHtmlPdf(new Date().toLocaleDateString('vi-VN'));
+
+  // Block layout (no display:flex on multi-page #wrap) avoids Chromium print
+  // pagination clipping on longer multi-page readings.
+  const css = `@page{size:A4;margin:15mm}*{box-sizing:border-box}html,body{font-family:Georgia,'Times New Roman',serif;font-size:13px;line-height:1.75;color:#1a1208;margin:0;padding:0;background:#fff}#wrap,.main{display:block}.pdf-header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #c9a96e;padding-bottom:4mm;margin-bottom:6mm;color:#7b4f25;font-size:10px;letter-spacing:.05em}.pdf-header strong{color:#8b2020;font-size:11px}.pdf-footer{display:flex;justify-content:space-between;border-top:1px solid #c9a96e;padding-top:4mm;margin-top:10mm;color:#7b4f25;font-size:10px}.pdf-footer a{color:#8b2020}.pdf-title{text-align:center;margin-bottom:20px;padding-bottom:12px;border-bottom:2px solid #8b2020}.pdf-title h1{font-size:19px;color:#8b2020;margin:0 0 4px}.pdf-title p{font-size:11px;color:#6b4c1e;margin:0}.result-prose h2{color:#8b6914;font-size:16px;margin:18px 0 8px;padding-bottom:4px;border-bottom:1px solid #e0c87a;break-after:avoid;page-break-after:avoid}.result-prose h3{color:#8b2020;font-size:14px;margin:12px 0 5px;break-after:avoid;page-break-after:avoid}.result-prose p{margin:0 0 9px;orphans:3;widows:3}.result-prose strong{color:#5a2010}.result-prose ul,.result-prose ol{padding-left:18px;margin:0 0 9px}.result-prose li{margin-bottom:3px;break-inside:avoid;page-break-inside:avoid}@media screen{body{max-width:794px;margin:24px auto;padding:40px 45px;box-shadow:0 0 18px #bbb}}@media print{body{max-width:none;margin:0;padding:0;box-shadow:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}}`;
 
   const html = `<div id="wrap">
     <div class="pdf-header"><strong>PHONG THỦY NHÀ Ở · TỬ VI AI</strong><span>tuviai.net</span></div>
@@ -1066,11 +1074,43 @@ function exportPdfNha() {
     <div class="pdf-footer"><a href="https://tuviai.net/phongthuynha/">tuviai.net/phongthuynha/</a><span>${date}</span></div>
   </div>`;
 
+  const fullDoc = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Phong Thủy Nhà Ở</title><style>${css}</style></head><body>${html}</body></html>`;
+  const triggerPrint = (targetWin, cleanup) => {
+    let printed = false;
+    const run = () => {
+      if (printed) return;
+      printed = true;
+      try { targetWin.focus(); targetWin.print(); } catch(_) {}
+      if (cleanup) setTimeout(cleanup, 1500);
+    };
+    if (typeof targetWin.requestAnimationFrame === 'function') {
+      targetWin.requestAnimationFrame(() => targetWin.requestAnimationFrame(run));
+    }
+    setTimeout(run, 350);
+  };
+
   const w = window.open('', '_blank');
-  if (!w) { alert('Trình duyệt chặn popup — hãy cho phép popup rồi thử lại.'); return; }
-  w.document.write(`<html lang="vi"><head><meta charset="utf-8"><title>Phong Thủy Nhà Ở</title><style>${css}</style></head><body>${html}</body></html>`);
-  w.document.close();
-  setTimeout(() => { try { w.print(); } catch(_) {} }, 400);
+  if (w) {
+    w.document.open();
+    w.document.write(fullDoc);
+    w.document.close();
+    triggerPrint(w);
+    return;
+  }
+  const iframe = document.createElement('iframe');
+  iframe.setAttribute('aria-hidden', 'true');
+  iframe.style.cssText = 'position:fixed;width:1px;height:1px;border:0;opacity:0;pointer-events:none;left:-9999px;top:0';
+  document.body.appendChild(iframe);
+  const idoc = iframe.contentDocument || iframe.contentWindow?.document;
+  if (!idoc || !iframe.contentWindow) {
+    iframe.remove();
+    alert('Trình duyệt chặn popup — hãy cho phép popup rồi thử lại.');
+    return;
+  }
+  idoc.open();
+  idoc.write(fullDoc);
+  idoc.close();
+  triggerPrint(iframe.contentWindow, () => iframe.remove());
 }
 
 restoreHouseReturnState();

@@ -2,8 +2,14 @@ const axios = require('axios');
 
 const DIRECTIONS = ['BẮC', 'ĐÔNG BẮC', 'ĐÔNG', 'ĐÔNG NAM', 'NAM', 'TÂY NAM', 'TÂY', 'TÂY BẮC'];
 
+function normalizeHeading(heading) {
+  const n = Number(heading);
+  if (!Number.isFinite(n)) return 0;
+  return ((n % 360) + 360) % 360;
+}
+
 function headingToDirection(heading) {
-  return DIRECTIONS[Math.round(heading / 45) % 8];
+  return DIRECTIONS[Math.round(normalizeHeading(heading) / 45) % 8];
 }
 
 const DIRECTION_INFO = {
@@ -124,7 +130,8 @@ const DIRECTION_INFO = {
 function buildHousePrompt(data) {
   const { heading, buildingType, floors, staircasePosition, ownerBirthYear, ownerGender, purpose = 'nhà ở' } = data;
 
-  const dirName = headingToDirection(heading);
+  const safeHeading = normalizeHeading(heading);
+  const dirName = headingToDirection(safeHeading);
   const d = DIRECTION_INFO[dirName] || DIRECTION_INFO['NAM'];
 
   const buildingDesc = {
@@ -148,7 +155,7 @@ function buildHousePrompt(data) {
 
   const context = `=== THÔNG TIN CÔNG TRÌNH ===
 Loại: ${buildingDesc}${stairDesc ? `\nCầu thang: phía ${stairDesc}` : ''}
-Hướng nhà: ${heading.toFixed(1)}° (${dirName})
+Hướng nhà: ${safeHeading.toFixed(1)}° (${dirName})
 Cung Bát Quái: ${d.trigram} — Cung số ${d.cung} — ${d.group}
 Ngũ hành hướng: ${d.element}
 Mục đích: ${purpose}

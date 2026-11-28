@@ -38,8 +38,20 @@ function parseMarkdown(md: string): string {
   return sanitizeHtml(raw);
 }
 
+function escapeHtml(raw: string): string {
+  return String(raw ?? "").replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  }[ch] || ch));
+}
+
 function buildPdfHtml(reading: string, name: string, date: string, gender: string): string {
-  const today = new Date().toLocaleDateString("vi-VN");
+  const today = escapeHtml(new Date().toLocaleDateString("vi-VN"));
+  const safeName = escapeHtml(name);
+  const safeDate = escapeHtml(date);
   const genderLabel = gender === "female" ? "Nữ" : "Nam";
 
   // Convert markdown to plain styled HTML for PDF, then sanitize before it's
@@ -105,8 +117,8 @@ function buildPdfHtml(reading: string, name: string, date: string, gender: strin
   </div>
 
   <div class="info-block">
-    ${name ? `<div class="info-row"><span class="info-label">Mệnh chủ:</span><span class="info-value">${name}</span></div>` : ''}
-    <div class="info-row"><span class="info-label">Ngày sinh:</span><span class="info-value">${date} · ${genderLabel}</span></div>
+    ${safeName ? `<div class="info-row"><span class="info-label">Mệnh chủ:</span><span class="info-value">${safeName}</span></div>` : ''}
+    <div class="info-row"><span class="info-label">Ngày sinh:</span><span class="info-value">${safeDate} · ${genderLabel}</span></div>
     <div class="info-row"><span class="info-label">Ngày lập báo cáo:</span><span class="info-value">${today}</span></div>
     <div class="info-row"><span class="info-label">Mô hình AI:</span><span class="info-value">DeepSeek · Tử Vi Đẩu Số</span></div>
   </div>

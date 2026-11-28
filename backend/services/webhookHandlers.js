@@ -110,21 +110,49 @@ async function handleStripeInvoicePaid(db, event, opts = {}) {
 
 /**
  * Handles subscription cancellation (user canceled, or all retries for a
- * failed renewal charge were exhausted). Marks the subscription doc
- * 'canceled' — getSubscription/consumeQuota's existing status==='active'
- * check already treats this as inactive, no other code path needs to change.
+ * failed renewal charge were exhausted). Marks every subscription doc
+ * associated with this Stripe subscription (bundle `metadata.quotas` OR
+ * legacy single-key `metadata.subscriptionKey`) as 'canceled' —
+ * getSubscription/consumeQuota's status==='active' check treats this as
+ * inactive immediately.
  */
 async function handleStripeSubscriptionDeleted(db, event, opts = {}) {
   const subscription = event.data && event.data.object;
   const metadata = (subscription && subscription.metadata) || {};
-  if (!metadata.uid || !metadata.subscriptionKey) {
+  if (!metadata.uid || (!metadata.subscriptionKey && !metadata.quotas)) {
     return { handled: false };
   }
 
-  await db
-    .collection('users').doc(metadata.uid)
-    .collection('subscriptions').doc(metadata.subscriptionKey)
-    .update({ status: 'canceled', canceledAt: new Date() });
+  const keys = new Set();
+  if (metadata.subscriptionKey) {
+    keys.add(String(metadata.subscriptionKey));
+  }
+  if (metadata.quotas) {
+    try {
+      const parsed = typeof metadata.quotas === 'string'
+        ? JSON.parse(metadata.quotas)
+        : metadata.quotas;
+      if (parsed && typeof parsed === 'object') {
+        for (const key of Object.keys(parsed)) keys.add(key);
+        // Legacy bundle subscriptions created with tuvi_answers may have been
+        // migrated to `tuvi` on renewal; cancel both if present.
+        if (parsed.tuvi_answers) keys.add('tuvi');
+      }
+    } catch (_) {
+      if (keys.size === 0) return { handled: false };
+    }
+  }
+  if (keys.size === 0) return { handled: false };
+
+  const now = new Date();
+  const subsCol = db.collection('users').doc(metadata.uid).collection('subscriptions');
+  await Promise.all([...keys].map(async (key) => {
+    const ref = subsCol.doc(key);
+    const snap = await ref.get();
+    if (snap.exists) {
+      await ref.update({ status: 'canceled', canceledAt: now });
+    }
+  }));
 
   return { handled: true };
 }
@@ -136,6 +164,11 @@ function extractCodeFromContent(content) {
 
 async function handleSePayCallback(db, payload, opts = {}) {
   const completePurchase = opts.completePurchase ?? defaultCompletePurchase;
+  // SePay sends webhooks for both incoming ('in') and outgoing ('out') bank
+  // transfers. Never complete a purchase on an outgoing transfer.
+  if (payload && payload.transferType !== undefined && String(payload.transferType).toLowerCase() !== 'in') {
+    return { handled: false };
+  }
   const code = (payload && payload.code) || extractCodeFromContent(payload && payload.content);
   if (!code) return { handled: false };
 
@@ -157,12 +190,22 @@ async function handleSePayCallback(db, payload, opts = {}) {
     return { handled: true, underpaid: true };
   }
 
+  // Real SePay webhooks send numeric `id` (e.g. 92704), whereas Firestore's
+  // .doc(id) throws on non-string IDs. Always coerce to non-empty string.
+  const rawEventId = payload.id ?? payload.referenceCode;
+  if (rawEventId == null || String(rawEventId).trim() === '') {
+    return { handled: false };
+  }
+  const eventId = String(rawEventId);
+  const rawTxnId = payload.referenceCode ?? payload.id;
+  const txnId = rawTxnId != null ? String(rawTxnId) : eventId;
+
   const result = await completePurchase(db, {
     purchaseId,
-    providerEventId:       payload.id ?? payload.referenceCode,
-    gatewayEventId:        payload.id ?? payload.referenceCode,
+    providerEventId:       eventId,
+    gatewayEventId:        eventId,
     providerPaymentId:     null,
-    providerTransactionId: payload.referenceCode ?? payload.id,
+    providerTransactionId: txnId,
   });
   if (!result.idempotent) await sendReceiptIfEligible(db, purchaseId, opts);
 

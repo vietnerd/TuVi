@@ -65,15 +65,25 @@ function makeRouter({ db, opts = {} }) {
     }
   });
 
+  const MAX_PROFILES_PER_USER = opts.maxProfiles ?? 50;
+  const MAX_PROFILE_BYTES = opts.maxProfileBytes ?? 256 * 1024;
+
   router.post('/users/:userId/feng-shui-profiles', sessionAuth, async (req, res) => {
     if (!ownsUser(req, res)) return;
     const body = cleanBody(req.body);
     if (!body) return res.status(400).json({ error: 'INVALID_PROFILE' });
+    if (JSON.stringify(body).length > MAX_PROFILE_BYTES) {
+      return res.status(413).json({ error: 'PROFILE_TOO_LARGE' });
+    }
     try {
+      const colRef = db.collection('users').doc(req.auth.uid).collection('fengShuiProfiles');
+      const existing = await colRef.get();
+      if (existing.docs.length >= MAX_PROFILES_PER_USER) {
+        return res.status(409).json({ error: 'PROFILE_LIMIT_REACHED' });
+      }
       const profileId = randomUUID();
       const now = new Date();
-      await db.collection('users').doc(req.auth.uid).collection('fengShuiProfiles').doc(profileId)
-        .set({ ...body, createdAt: now, updatedAt: now });
+      await colRef.doc(profileId).set({ ...body, createdAt: now, updatedAt: now });
       return res.json({ ok: true, profileId });
     } catch (error) {
       console.error('[fengShuiProfiles] create error:', error.message);
@@ -85,6 +95,9 @@ function makeRouter({ db, opts = {} }) {
     if (!ownsUser(req, res)) return;
     const body = cleanBody(req.body);
     if (!body) return res.status(400).json({ error: 'INVALID_PROFILE' });
+    if (JSON.stringify(body).length > MAX_PROFILE_BYTES) {
+      return res.status(413).json({ error: 'PROFILE_TOO_LARGE' });
+    }
     try {
       const ref = db.collection('users').doc(req.auth.uid).collection('fengShuiProfiles').doc(req.params.profileId);
       const snap = await ref.get();
