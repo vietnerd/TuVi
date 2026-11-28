@@ -26,12 +26,17 @@ async function handleStripeEvent(db, event, opts = {}) {
   }
   if (!meta.purchaseId) throw webhookError('MISSING_PURCHASE_ID');
 
+  const stripeSubId = typeof session.subscription === 'string'
+    ? session.subscription
+    : (session.subscription && typeof session.subscription.id === 'string' ? session.subscription.id : null);
+
   const result = await completePurchase(db, {
     purchaseId:            meta.purchaseId,
     providerEventId:       event.id,
     gatewayEventId:        event.id,
     providerPaymentId:     session.payment_intent ?? null,
     providerTransactionId: session.id,
+    ...(stripeSubId ? { stripeSubscriptionId: stripeSubId } : {}),
   });
   if (!result.idempotent) await sendReceiptIfEligible(db, meta.purchaseId, opts);
 
@@ -108,6 +113,62 @@ async function handleStripeInvoicePaid(db, event, opts = {}) {
   return { handled: true };
 }
 
+function extractSubscriptionKeysFromMetadata(metadata) {
+  const keys = new Set();
+  if (metadata.subscriptionKey) {
+    keys.add(String(metadata.subscriptionKey));
+  }
+  if (metadata.quotas) {
+    try {
+      const parsed = typeof metadata.quotas === 'string'
+        ? JSON.parse(metadata.quotas)
+        : metadata.quotas;
+      if (parsed && typeof parsed === 'object') {
+        for (const key of Object.keys(parsed)) keys.add(key);
+        // Legacy bundle subscriptions created with tuvi_answers may have been
+        // migrated to `tuvi` on renewal; update both if present.
+        if (parsed.tuvi_answers) keys.add('tuvi');
+      }
+    } catch (_) {
+      // ignore malformed quotas JSON
+    }
+  }
+  return keys;
+}
+
+/**
+ * Syncs cancel_at_period_end changes from Stripe (e.g. customer or operator
+ * scheduled cancellation at period end in Stripe Dashboard or via our API).
+ * Keeps status='active' until currentPeriodEnd — actual termination happens
+ * when Stripe later sends customer.subscription.deleted.
+ */
+async function handleStripeSubscriptionUpdated(db, event, opts = {}) {
+  const subscription = event.data && event.data.object;
+  const metadata = (subscription && subscription.metadata) || {};
+  if (!metadata.uid || (!metadata.subscriptionKey && !metadata.quotas)) {
+    return { handled: false };
+  }
+  const keys = extractSubscriptionKeysFromMetadata(metadata);
+  if (keys.size === 0) return { handled: false };
+
+  const now = new Date();
+  const cancelAtPeriodEnd = Boolean(subscription.cancel_at_period_end);
+  const subsCol = db.collection('users').doc(metadata.uid).collection('subscriptions');
+  await Promise.all([...keys].map(async (key) => {
+    const ref = subsCol.doc(key);
+    const snap = await ref.get();
+    if (snap.exists) {
+      await ref.update({
+        cancelAtPeriodEnd,
+        ...(subscription.id ? { stripeSubscriptionId: subscription.id } : {}),
+        updatedAt: now,
+      });
+    }
+  }));
+
+  return { handled: true, cancelAtPeriodEnd };
+}
+
 /**
  * Handles subscription cancellation (user canceled, or all retries for a
  * failed renewal charge were exhausted). Marks every subscription doc
@@ -123,25 +184,7 @@ async function handleStripeSubscriptionDeleted(db, event, opts = {}) {
     return { handled: false };
   }
 
-  const keys = new Set();
-  if (metadata.subscriptionKey) {
-    keys.add(String(metadata.subscriptionKey));
-  }
-  if (metadata.quotas) {
-    try {
-      const parsed = typeof metadata.quotas === 'string'
-        ? JSON.parse(metadata.quotas)
-        : metadata.quotas;
-      if (parsed && typeof parsed === 'object') {
-        for (const key of Object.keys(parsed)) keys.add(key);
-        // Legacy bundle subscriptions created with tuvi_answers may have been
-        // migrated to `tuvi` on renewal; cancel both if present.
-        if (parsed.tuvi_answers) keys.add('tuvi');
-      }
-    } catch (_) {
-      if (keys.size === 0) return { handled: false };
-    }
-  }
+  const keys = extractSubscriptionKeysFromMetadata(metadata);
   if (keys.size === 0) return { handled: false };
 
   const now = new Date();
@@ -150,7 +193,7 @@ async function handleStripeSubscriptionDeleted(db, event, opts = {}) {
     const ref = subsCol.doc(key);
     const snap = await ref.get();
     if (snap.exists) {
-      await ref.update({ status: 'canceled', canceledAt: now });
+      await ref.update({ status: 'canceled', cancelAtPeriodEnd: false, canceledAt: now });
     }
   }));
 
@@ -215,6 +258,7 @@ async function handleSePayCallback(db, payload, opts = {}) {
 module.exports = {
   handleStripeEvent,
   handleStripeInvoicePaid,
+  handleStripeSubscriptionUpdated,
   handleStripeSubscriptionDeleted,
   handleZaloPayCallback,
   handleSePayCallback,

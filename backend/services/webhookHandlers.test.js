@@ -5,6 +5,7 @@ const assert     = require('node:assert/strict');
 const {
   handleStripeEvent,
   handleStripeInvoicePaid,
+  handleStripeSubscriptionUpdated,
   handleStripeSubscriptionDeleted,
   handleZaloPayCallback,
   handleSePayCallback,
@@ -398,6 +399,30 @@ test('handleStripeInvoicePaid: neither subscriptionKey nor quotas present → th
     () => handleStripeInvoicePaid(null, event, { completeStripeRenewal: async () => {} }),
     { code: 'MISSING_SUBSCRIPTION_METADATA' },
   );
+});
+
+test('handleStripeSubscriptionUpdated: syncs cancel_at_period_end across bundle keys while keeping active status', async () => {
+  const db = makeMemoryDb();
+  db._store.set('users/uid_1/subscriptions/tuvi', { status: 'active', periodNumber: 1, cancelAtPeriodEnd: false });
+  db._store.set('users/uid_1/subscriptions/phongthuy', { status: 'active', periodNumber: 1, cancelAtPeriodEnd: false });
+
+  const res = await handleStripeSubscriptionUpdated(db, {
+    id: 'evt_sub_upd_1',
+    type: 'customer.subscription.updated',
+    data: {
+      object: {
+        id: 'sub_live_999',
+        cancel_at_period_end: true,
+        metadata: { uid: 'uid_1', quotas: JSON.stringify({ tuvi: 10, phongthuy: 4 }) },
+      },
+    },
+  });
+
+  assert.deepEqual(res, { handled: true, cancelAtPeriodEnd: true });
+  assert.equal(db._get('users/uid_1/subscriptions/tuvi').status, 'active');
+  assert.equal(db._get('users/uid_1/subscriptions/tuvi').cancelAtPeriodEnd, true);
+  assert.equal(db._get('users/uid_1/subscriptions/tuvi').stripeSubscriptionId, 'sub_live_999');
+  assert.equal(db._get('users/uid_1/subscriptions/phongthuy').cancelAtPeriodEnd, true);
 });
 
 test('handleStripeSubscriptionDeleted: marks the subscription doc canceled', async () => {

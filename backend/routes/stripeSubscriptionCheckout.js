@@ -177,12 +177,17 @@ function makeRouter({ db, firebaseAuth, stripe, opts = {} }) {
         return res.status(202).json({ confirmed: false, status: session.status, paymentStatus: session.payment_status });
       }
 
+      const stripeSubId = typeof session.subscription === 'string'
+        ? session.subscription
+        : (session.subscription && typeof session.subscription.id === 'string' ? session.subscription.id : null);
+
       const result = await completePurchase(db, {
         purchaseId,
         providerEventId:       `confirm_${session.id}`,
         gatewayEventId:        `confirm_${session.id}`,
         providerPaymentId:     typeof session.payment_intent === 'string' ? session.payment_intent : null,
         providerTransactionId: session.id,
+        ...(stripeSubId ? { stripeSubscriptionId: stripeSubId } : {}),
       });
       if (!result.idempotent) {
         await sendReceiptIfEligible(db, purchaseId, opts);

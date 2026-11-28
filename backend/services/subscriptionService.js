@@ -61,6 +61,8 @@ async function renewPeriod(tx, db, uid, subscriptionKey, product, now) {
     periodNumber,
     usageThisPeriod:    0,
     quotaLimit:         product.quota?.limit ?? 0,
+    cancelAtPeriodEnd:  false,
+    ...(product.stripeSubscriptionId ? { stripeSubscriptionId: product.stripeSubscriptionId } : {}),
     updatedAt:          now,
   }, { merge: true });
 
@@ -114,6 +116,8 @@ async function renewBundlePeriod(tx, db, uid, product, now) {
       periodNumber,
       usageThisPeriod:    0,
       quotaLimit:         limit,
+      cancelAtPeriodEnd:  false,
+      ...(product.stripeSubscriptionId ? { stripeSubscriptionId: product.stripeSubscriptionId } : {}),
       updatedAt:          now,
     }, { merge: true });
 

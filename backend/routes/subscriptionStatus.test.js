@@ -16,11 +16,17 @@ function makeMemoryDb() {
         const d = store.get(path);
         return { exists: d !== undefined, data: () => (d !== undefined ? { ...d } : undefined) };
       },
+      update: async (patch) => {
+        store.set(path, { ...(store.get(path) || {}), ...patch });
+      },
     };
   }
 
   return {
-    collection: (col) => ({ doc: (id) => makeDocRef(`${col}/${id}`) }),
+    collection: (col) => ({
+      doc: (id) => makeDocRef(`${col}/${id}`),
+      where: () => ({ limit: () => ({ get: async () => ({ docs: [] }) }) }),
+    }),
     _store: store,
   };
 }
@@ -107,4 +113,66 @@ test('GET /subscriptions/:key/status: expired period -> isActive false', async (
   assert.equal(r.status, 200);
   assert.equal(r.body.isActive, false);
   await close();
+});
+
+test('GET /subscriptions/summary and POST /subscriptions/cancel schedule cancel_at_period_end without immediate revocation', async () => {
+  const db = makeMemoryDb();
+  const periodEnd = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000);
+  db._store.set(`users/${UID}/subscriptions/tuvi`, {
+    status: 'active', periodNumber: 1, usageThisPeriod: 2, quotaLimit: 10,
+    currentPeriodEnd: periodEnd, stripeSubscriptionId: 'sub_live_123', cancelAtPeriodEnd: false,
+  });
+  db._store.set(`users/${UID}/subscriptions/phongthuy`, {
+    status: 'active', periodNumber: 1, usageThisPeriod: 1, quotaLimit: 4,
+    currentPeriodEnd: periodEnd, stripeSubscriptionId: 'sub_live_123', cancelAtPeriodEnd: false,
+  });
+
+  const stripeCalls = [];
+  const fakeStripe = {
+    subscriptions: {
+      update: async (id, body) => { stripeCalls.push({ id, body }); return { id, cancel_at_period_end: true }; },
+    },
+  };
+
+  const app = express();
+  app.use(express.json());
+  app.use('/api', makeRouter({ db, stripe: fakeStripe, opts: { sessionAuth: stubSessionAuth } }));
+  const server = http.createServer(app);
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const req = (method, path) => new Promise((res, rej) => {
+    const r = http.request({ hostname: '127.0.0.1', port, path, method, headers: { 'Content-Type': 'application/json' } }, resp => {
+      let raw = ''; resp.on('data', c => raw += c); resp.on('end', () => res({ status: resp.statusCode, body: JSON.parse(raw || '{}') }));
+    });
+    r.on('error', rej);
+    r.end();
+  });
+
+  try {
+    const before = await req('GET', '/api/subscriptions/summary');
+    assert.equal(before.status, 200);
+    assert.equal(before.body.isPaid, true);
+    assert.equal(before.body.cancelAtPeriodEnd, false);
+    assert.equal(before.body.canCancel, true);
+    assert.equal(before.body.tuvi.quotaLimit, 10);
+    assert.equal(before.body.phongthuy.quotaLimit, 4);
+
+    const cancel = await req('POST', '/api/subscriptions/cancel');
+    assert.equal(cancel.status, 200);
+    assert.equal(cancel.body.cancelAtPeriodEnd, true);
+    assert.deepEqual(stripeCalls, [{ id: 'sub_live_123', body: { cancel_at_period_end: true } }]);
+
+    // Both docs MUST stay status: 'active' until periodEnd
+    assert.equal(db._store.get(`users/${UID}/subscriptions/tuvi`).status, 'active');
+    assert.equal(db._store.get(`users/${UID}/subscriptions/tuvi`).cancelAtPeriodEnd, true);
+    assert.equal(db._store.get(`users/${UID}/subscriptions/phongthuy`).status, 'active');
+    assert.equal(db._store.get(`users/${UID}/subscriptions/phongthuy`).cancelAtPeriodEnd, true);
+
+    const after = await req('GET', '/api/subscriptions/summary');
+    assert.equal(after.body.isPaid, true, 'user retains access until end of paid period');
+    assert.equal(after.body.cancelAtPeriodEnd, true);
+    assert.equal(after.body.canCancel, false);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
 });

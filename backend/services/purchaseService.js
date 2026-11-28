@@ -116,6 +116,7 @@ async function completePurchase(db, {
   gatewayEventId,
   providerPaymentId = null,
   providerTransactionId = null,
+  stripeSubscriptionId = null,
   now = new Date(),
 }) {
   const purchaseRef = db.collection('purchases').doc(purchaseId);
@@ -152,12 +153,14 @@ async function completePurchase(db, {
         productId: purchase.productId,
         periodDays: purchase.periodDays,
         quotas: purchase.quotas,
+        ...(stripeSubscriptionId ? { stripeSubscriptionId } : {}),
       }, now);
     } else if (purchase.billingModel === 'subscription') {
       await renewPeriod(tx, db, purchase.uid, purchase.subscriptionKey, {
         productId:  purchase.productId,
         periodDays: purchase.periodDays,
         quota:      { limit: purchase.quotaLimit },
+        ...(stripeSubscriptionId ? { stripeSubscriptionId } : {}),
       }, now);
     } else {
       writeGrants(
@@ -177,6 +180,7 @@ async function completePurchase(db, {
       gatewayEventId,
       providerPaymentId,
       providerTransactionId,
+      ...(stripeSubscriptionId ? { stripeSubscriptionId } : {}),
       paidAt: now,
     });
 

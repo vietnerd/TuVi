@@ -2327,7 +2327,7 @@
     </div>;
   }
 
-  function CheckoutScreen({ onBack, onPay, onRedeemCode, bankQr, refreshSession, onIdentityReady, onLogout, returnTo, isPaid = false, tuviProfiles = [], fengShuiProfiles = [], onOpenTuViProfile, onOpenTuVi, onOpenHouse, onOpenLand, notice = "" }) {
+  function CheckoutScreen({ onBack, onPay, onRedeemCode, bankQr, refreshSession, onIdentityReady, onLogout, returnTo, isPaid = false, subscriptionInfo = null, onCancelSubscription, tuviProfiles = [], fengShuiProfiles = [], onOpenTuViProfile, onOpenTuVi, onOpenHouse, onOpenLand, notice = "" }) {
     const [userView, setUserView] = useS(null);
     const [fullName, setFullName] = useS("");
     const [email, setEmail] = useS("");
@@ -2336,9 +2336,38 @@
     const [discountApplied, setDiscountApplied] = useS(false);
     const [busy, setBusy] = useS("");
     const [msg, setMsg] = useS("");
+    const [cancelMsg, setCancelMsg] = useS("");
     const [showStripe, setShowStripe] = useS(false);
     const basePriceMinor = 999;
     const finalPriceMinor = discountApplied ? 0 : basePriceMinor;
+
+    function formatExpiryDate(iso) {
+      if (!iso) return "";
+      const d = new Date(iso);
+      return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("vi-VN", { day:"2-digit", month:"2-digit", year:"numeric" });
+    }
+
+    async function handleCancelClick() {
+      const endLabel = formatExpiryDate(subscriptionInfo?.currentPeriodEnd);
+      const ok = window.confirm(
+        endLabel
+          ? `Xác nhận hủy gia hạn tự động?\n\nGói của bạn sẽ KHÔNG bị khóa ngay lập tức — bạn vẫn sử dụng đầy đủ quyền lợi đến hết ngày ${endLabel} và sẽ không bị trừ tiền cho kỳ tiếp theo.`
+          : "Xác nhận hủy gia hạn tự động? Bạn vẫn sử dụng đầy đủ quyền lợi cho đến hết chu kỳ đã thanh toán."
+      );
+      if (!ok) return;
+      setBusy("cancel"); setCancelMsg("");
+      try {
+        const res = await onCancelSubscription?.();
+        if (res?.error) setCancelMsg(res.error);
+        else setCancelMsg(endLabel
+          ? `Đã hủy gia hạn tự động. Bạn vẫn dùng đầy đủ quyền lợi đến hết ngày ${endLabel}.`
+          : "Đã hủy gia hạn tự động cho đến hết kỳ đã thanh toán.");
+      } catch (err) {
+        setCancelMsg(err?.message || "Không thể hủy gia hạn lúc này. Vui lòng thử lại.");
+      } finally {
+        setBusy("");
+      }
+    }
 
     function snapshotUser(user) {
       if (!user) { setUserView(null); return; }
@@ -2502,10 +2531,10 @@
     return (
       <div className="scene" style={{ paddingBottom:32 }}>
         <button className="btn btn-ghost btn-sm" style={{ width:"auto", marginBottom:14 }} onClick={onBack}>← Quay lại</button>
-        <span className="kicker">{verified ? "Tài khoản Tử Vi AI" : "Checkout bảo mật"}</span>
+        <span className="kicker">{isPaid || verified ? "Tài khoản Tử Vi AI" : "Checkout bảo mật"}</span>
         <h2 className="display" style={{ fontSize:27, margin:"7px 0 16px" }}>{isPaid ? "Tài khoản của bạn" : verified ? "Tài Khoản Đã Xác Minh" : "Hoàn tất nâng cấp"}</h2>
 
-        <div style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:5, marginBottom:18 }}>
+        {!isPaid && <div style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:5, marginBottom:18 }}>
           {timeline.map(([number,label,done], index) => (
             <div key={label} style={{ textAlign:"center", position:"relative" }}>
               <div style={{ width:28, height:28, margin:"0 auto 5px", borderRadius:"50%", display:"grid", placeItems:"center", fontWeight:900,
@@ -2513,10 +2542,10 @@
               <div style={{ fontSize:10, fontWeight:800, color:"var(--ink-soft)" }}>{label}</div>
             </div>
           ))}
-        </div>
+        </div>}
 
         <section className="card-cream" style={{ padding:16, marginBottom:14 }}>
-          <h3 style={{ margin:"0 0 10px", color:"var(--red)", fontFamily:"var(--font-display)" }}>1. Tài khoản thanh toán</h3>
+          <h3 style={{ margin:"0 0 10px", color:"var(--red)", fontFamily:"var(--font-display)" }}>{isPaid ? "Thông tin tài khoản" : "1. Tài khoản thanh toán"}</h3>
           {!identityReady ? <>
             <button className="btn btn-primary" disabled={!!busy} onClick={loginGoogle}>
               {busy === "google" ? "Đang kết nối…" : "Tiếp tục với Google"}
@@ -2570,7 +2599,7 @@
               Tiếp tục khám phá Tử Vi AI
             </strong>
             <p className="note" style={{ margin:"0 0 10px" }}>
-              Chọn một phần để mở trực tiếp. Bạn có thể nâng cấp ở bên dưới khi cần.
+              {isPaid ? "Chọn một phần để mở trực tiếp." : "Chọn một phần để mở trực tiếp. Bạn có thể nâng cấp ở bên dưới khi cần."}
             </p>
             <button type="button" className="btn btn-ghost" onClick={onOpenTuVi}
               style={{ display:"grid", gap:2, textAlign:"left", justifyItems:"start", padding:"11px 13px", marginBottom:8 }}>
@@ -2595,7 +2624,33 @@
         {isPaid ? (
           <section className="card-cream" style={{ padding:16 }}>
             <h3 style={{ margin:"0 0 8px", color:"#2d6f22", fontFamily:"var(--font-display)" }}>✓ Gói tháng đang hoạt động</h3>
-            <p className="note" style={{ margin:0 }}>Bạn có thể quay lại lá số để chọn một trong 8 phần hoặc xem toàn bộ luận giải. Không cần thanh toán lại.</p>
+            <div style={{ display:"grid", gap:6, fontSize:13, marginBottom:10 }}>
+              {subscriptionInfo?.currentPeriodEnd && (
+                <div><strong>Hiệu lực đến hết ngày:</strong> {formatExpiryDate(subscriptionInfo.currentPeriodEnd)}</div>
+              )}
+              {subscriptionInfo?.tuvi?.quotaLimit > 0 && (
+                <div><strong>Tử Vi:</strong> Đã dùng {subscriptionInfo.tuvi.usageThisPeriod}/{subscriptionInfo.tuvi.quotaLimit} hồ sơ trong kỳ</div>
+              )}
+              {subscriptionInfo?.phongthuy?.quotaLimit > 0 && (
+                <div><strong>Phong Thủy (Nhà + Đất):</strong> Đã dùng {subscriptionInfo.phongthuy.usageThisPeriod}/{subscriptionInfo.phongthuy.quotaLimit} lượt trong kỳ</div>
+              )}
+            </div>
+            {subscriptionInfo?.cancelAtPeriodEnd ? (
+              <div style={{ padding:"10px 12px", borderRadius:9, background:"color-mix(in srgb,var(--gold) 14%,transparent)", border:"1px solid var(--gold-line)", fontSize:12, lineHeight:1.5 }}>
+                <strong>Đã hủy gia hạn tự động.</strong> Bạn vẫn tiếp tục sử dụng đầy đủ mọi quyền lợi đến hết ngày {formatExpiryDate(subscriptionInfo.currentPeriodEnd) || "cuối kỳ đã thanh toán"}.
+              </div>
+            ) : (
+              <>
+                <p className="note" style={{ margin:"0 0 12px" }}>Bạn đã mở khóa toàn bộ quyền lợi của gói tháng — không cần thanh toán thêm.</p>
+                {onCancelSubscription && (
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={handleCancelClick}
+                    style={{ borderColor:"var(--ink-soft)", color:"var(--ink-soft)" }}>
+                    {busy === "cancel" ? "Đang xử lý…" : "Hủy gia hạn gói (dùng đến hết kỳ)"}
+                  </button>
+                )}
+              </>
+            )}
+            {cancelMsg && <p className="note" style={{ margin:"10px 0 0", color:cancelMsg.includes("Không thể") ? "var(--red)" : "#2d6f22" }}>{cancelMsg}</p>}
           </section>
         ) : <>
         <section className="card-cream" style={{ padding:16, marginBottom:14, opacity:verified ? 1 : .55 }}>
@@ -2620,7 +2675,6 @@
           ) : (
             <div style={{ display:"grid", gap:9, marginTop:14 }}>
               <button className="btn btn-primary" disabled={!verified || !!busy} onClick={()=>setShowStripe(true)}>Thanh toán thẻ tại đây · $9.99/tháng</button>
-              <button className="btn btn-ghost btn-sm" disabled={!verified || !!busy} onClick={()=>onPay("zalopay")}>ZaloPay</button>
               <button className="btn btn-gold btn-sm" disabled={!verified || !!busy} onClick={()=>onPay("bankqr")}>Chuyển khoản QR</button>
             </div>
           )}
@@ -2644,6 +2698,7 @@
     const [readingBundle, setReadingBundle] = useS(null);
     const [readingView, setReadingView] = useS("selected");
     const [isPaidUser, setIsPaidUser] = useS(false);
+    const [subscriptionInfo, setSubscriptionInfo] = useS(null);
     const [infoLoading, setInfoLoading] = useS(false);
     const [error, setError] = useS("");
     const [notice, setNotice] = useS("");
@@ -2703,16 +2758,32 @@
     const isDev = new URLSearchParams(location.search).get("dev") === "1";
 
     async function refreshPaidStatus() {
-      if (!sessionReady) return false;
-      const checks = await Promise.all(['tuvi','tuvi_answers'].map(async key => {
-        try {
-          const response = await fetch(`/api/subscriptions/${key}/status`, { credentials:'include' });
-          return response.ok ? (await response.json()).isActive === true : false;
-        } catch (_) { return false; }
-      }));
-      const active = checks.some(Boolean);
-      setIsPaidUser(active);
-      return active;
+      try {
+        const response = await fetch('/api/subscriptions/summary', { credentials:'include' });
+        if (response.ok) {
+          const summary = await response.json();
+          setSubscriptionInfo(summary);
+          setIsPaidUser(summary.isPaid === true);
+          return summary.isPaid === true;
+        }
+      } catch (_) {}
+      setSubscriptionInfo(null);
+      setIsPaidUser(false);
+      return false;
+    }
+
+    async function handleCancelSubscription() {
+      const response = await fetch('/api/subscriptions/cancel', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        return { error: explainApiError({ body: json, message: json.error }) };
+      }
+      await refreshPaidStatus();
+      return { ok: true, ...json };
     }
 
     useE(() => { if (sessionReady) refreshPaidStatus(); }, [sessionReady]);
@@ -2918,6 +2989,7 @@
       localStorage.removeItem("tuvi_sessionReady");
       setSessionReady(false);
       setIsPaidUser(false);
+      setSubscriptionInfo(null);
       // Keep the combined sign-in/register form usable immediately after
       // logout. A fresh anonymous user can be linked to a new email account;
       // existing credentials still switch through the recovery branch above.
@@ -3152,7 +3224,7 @@
     }
 
     async function handleCheckoutIdentityReady() {
-      await loadProfiles();
+      await Promise.all([loadProfiles(), loadFengShuiProfiles(), refreshPaidStatus()]);
       const target = safeSameOriginPath(accountReturnToRef.current);
       if (target) {
         accountReturnToRef.current = "";
@@ -3231,7 +3303,11 @@
         const json = await apiJson("/api/checkout/bank-qr/order", { profileId: selectedProfileId, productId });
         setBankQr(json);
         setScreen("checkout");
-        if (onConfirmed) pollTuviSubscription(onConfirmed);
+        pollTuviSubscription(onConfirmed || (async () => {
+          await refreshPaidStatus();
+          setBankQr(null);
+          setNotice("✅ Thanh toán chuyển khoản QR thành công.");
+        }));
       } catch (e) {
         setError("Bank QR: " + explainApiError(e));
       }
@@ -3489,6 +3565,8 @@
                 onLogout={handleLogout}
                 returnTo={accountReturnToRef.current}
                 isPaid={isPaidUser}
+                subscriptionInfo={subscriptionInfo}
+                onCancelSubscription={handleCancelSubscription}
                 tuviProfiles={profiles}
                 fengShuiProfiles={fengShuiProfiles}
                 onOpenTuViProfile={profileId => { selectProfile(profileId); setScreen("chart"); }}

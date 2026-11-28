@@ -40,7 +40,7 @@ const { makeDistributedRateLimiter } = require('./middleware/distributedRateLimi
 const { makeAppCheckMiddleware } = require('./middleware/appCheck');
 const { makeRequireVerifiedIdentityMiddleware } = require('./middleware/requireVerifiedIdentity');
 const { hashIp } = require('./services/sessionService');
-const { handleStripeEvent, handleStripeInvoicePaid, handleStripeSubscriptionDeleted, handleZaloPayCallback, handleSePayCallback } = require('./services/webhookHandlers');
+const { handleStripeEvent, handleStripeInvoicePaid, handleStripeSubscriptionUpdated, handleStripeSubscriptionDeleted, handleZaloPayCallback, handleSePayCallback } = require('./services/webhookHandlers');
 const { getAlmanacForDate } = require('./almanacService');
 const { analyzeCompatibility } = require('./compatibilityService');
 const { astro, util } = require('iztro');
@@ -264,6 +264,8 @@ app.post('/api/webhooks/stripe', bodyParser.raw({ type: 'application/json' }), a
       if (!handled) console.warn('[webhooks/stripe] checkout.session.completed with no matching pending purchase — ignored');
     } else if (event.type === 'invoice.paid') {
       await handleStripeInvoicePaid(db, event);
+    } else if (event.type === 'customer.subscription.updated') {
+      await handleStripeSubscriptionUpdated(db, event);
     } else if (event.type === 'customer.subscription.deleted') {
       await handleStripeSubscriptionDeleted(db, event);
     }
@@ -1040,7 +1042,7 @@ app.use('/api', makeBankQrCheckoutRouter({ db, firebaseAuth: admin.auth() }));
 app.use('/api', makeIChingRouter({ db, callDeepSeekForIChing }));
 app.use('/api', makeTuviProfilesRouter({ db, firebaseAuth: admin.auth() }));
 app.use('/api', makeFengShuiProfilesRouter({ db }));
-app.use('/api', makeSubscriptionStatusRouter({ db, firebaseAuth: admin.auth() }));
+app.use('/api', makeSubscriptionStatusRouter({ db, firebaseAuth: admin.auth(), stripe }));
 app.use('/api', makeInternalTriggersRouter({ db, firebaseAuth: admin.auth() }));
 // ── Health check — lightweight probe for Cloud Run / load balancer liveness ──
 app.get('/healthz', (_, res) => res.status(200).json({ status: 'ok' }));
