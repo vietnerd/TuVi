@@ -2717,13 +2717,25 @@
 
     useE(() => { if (sessionReady) refreshPaidStatus(); }, [sessionReady]);
 
-    // Embedded Checkout may return before the webhook write is visible. Poll
-    // briefly, then land on the eight-preview index once paid status is active.
+    // Embedded Checkout may return before the webhook write is visible. If
+    // Stripe returned a session_id, ask the server to verify directly against
+    // Stripe API (idempotent with the webhook), then poll briefly for active status.
     useE(() => {
       const params = new URLSearchParams(location.search);
       if (params.get("payment") !== "success" || !sessionReady) return;
+      const stripeSessionId = params.get("session_id") || "";
       let cancelled = false;
       (async () => {
+        if (stripeSessionId) {
+          try {
+            await fetch('/api/checkout/stripe/confirm', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ sessionId: stripeSessionId }),
+            });
+          } catch (_) { /* webhook polling below still acts as fallback */ }
+        }
         for (let attempt = 0; attempt < 12 && !cancelled; attempt += 1) {
           if (await refreshPaidStatus()) {
             window.history.replaceState({}, '', '/app/');

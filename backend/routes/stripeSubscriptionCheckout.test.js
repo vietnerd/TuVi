@@ -366,3 +366,50 @@ test('POST /checkout/stripe/subscription: pricing disabled -> 409 PRODUCT_NOT_PU
     assert.equal(res.body.error, 'PRODUCT_NOT_PURCHASABLE');
   } finally { await closeServer(server); }
 });
+
+test('POST /checkout/stripe/confirm: completes paid owned session idempotently and blocks non-owner', async () => {
+  const db = makeMemoryDb();
+  db._store.set('purchases/pur_owned', { uid: UID, status: 'pending', productId: 'tuviai.bundle.monthly' });
+  db._store.set('purchases/pur_other', { uid: 'someone_else', status: 'pending', productId: 'tuviai.bundle.monthly' });
+
+  const completed = [];
+  const stripe = {
+    checkout: {
+      sessions: {
+        retrieve: async (id) => {
+          if (id === 'cs_live_owned_paid') {
+            return { id, status: 'complete', payment_status: 'paid', payment_intent: 'pi_1', metadata: { purchaseId: 'pur_owned', flowVersion: 'entitlements_v1' } };
+          }
+          if (id === 'cs_live_other_paid') {
+            return { id, status: 'complete', payment_status: 'paid', metadata: { purchaseId: 'pur_other', flowVersion: 'entitlements_v1' } };
+          }
+          return { id, status: 'open', payment_status: 'unpaid', metadata: { purchaseId: 'pur_owned', flowVersion: 'entitlements_v1' } };
+        },
+      },
+    },
+  };
+  const app = express();
+  app.use(express.json());
+  app.use('/api', makeRouter({
+    db,
+    firebaseAuth: {},
+    stripe,
+    opts: {
+      sessionAuth: stubSessionAuth,
+      completePurchase: async (_db, args) => { completed.push(args); return { idempotent: false, purchaseId: args.purchaseId }; },
+      sendEmail: async () => ({ sent: true }),
+    },
+  }));
+  const server = startServer(app);
+  try {
+    assert.equal((await post(server, '/api/checkout/stripe/confirm', { sessionId: 'bad' })).status, 400);
+    assert.equal((await post(server, '/api/checkout/stripe/confirm', { sessionId: 'cs_live_other_paid' })).status, 403);
+    assert.equal((await post(server, '/api/checkout/stripe/confirm', { sessionId: 'cs_live_unpaid' })).status, 202);
+    const ok = await post(server, '/api/checkout/stripe/confirm', { sessionId: 'cs_live_owned_paid' });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.confirmed, true);
+    assert.equal(completed.length, 1);
+    assert.equal(completed[0].purchaseId, 'pur_owned');
+    assert.equal(completed[0].providerEventId, 'confirm_cs_live_owned_paid');
+  } finally { await closeServer(server); }
+});

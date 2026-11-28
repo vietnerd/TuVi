@@ -269,6 +269,7 @@ app.post('/api/webhooks/stripe', bodyParser.raw({ type: 'application/json' }), a
     }
     res.json({ received: true });
   } catch (err) {
+    console.error('[webhooks/stripe] verification/handler error:', err.message);
     res.status(400).send(`Webhook Error: ${err.message}`);
   }
 });

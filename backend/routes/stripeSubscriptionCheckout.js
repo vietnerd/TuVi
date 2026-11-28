@@ -4,6 +4,7 @@ const express = require('express');
 const { makeSessionAuthMiddleware } = require('../middleware/sessionAuth');
 const { makeRequireVerifiedIdentityMiddleware } = require('../middleware/requireVerifiedIdentity');
 const purchaseService = require('../services/purchaseService');
+const { sendReceiptIfEligible } = require('../services/receiptEmailService');
 
 const FLOW_VERSION = 'entitlements_v1';
 
@@ -50,6 +51,7 @@ function makeRouter({ db, firebaseAuth, stripe, opts = {} }) {
   const requireVerifiedIdentity = opts.requireVerifiedIdentity
     ?? makeRequireVerifiedIdentityMiddleware(firebaseAuth);
   const createPendingPurchase = opts.createPendingPurchase ?? purchaseService.createPendingPurchase;
+  const completePurchase      = opts.completePurchase ?? purchaseService.completePurchase;
 
   router.post('/checkout/stripe/subscription', sessionAuth, requireVerifiedIdentity, async (req, res) => {
     const { productId, promoCode } = req.body || {};
@@ -140,6 +142,55 @@ function makeRouter({ db, firebaseAuth, stripe, opts = {} }) {
 
       console.error('[checkout/stripe/subscription]', err);
       if (!res.headersSent) res.status(500).json({ error: 'INTERNAL_ERROR' });
+    }
+  });
+
+  // Server-verified fallback for when Embedded Checkout returns with
+  // ?payment=success&session_id=cs_... before the Stripe webhook completes
+  // (or while webhook retries are in flight). Verifies payment_status directly
+  // with Stripe API and verifies purchase ownership before completing the
+  // pending purchase idempotently via the exact same completePurchase() path.
+  router.post('/checkout/stripe/confirm', sessionAuth, async (req, res) => {
+    const sessionId = typeof req.body?.sessionId === 'string' ? req.body.sessionId.trim() : '';
+    if (!sessionId || !/^cs_(?:live|test)_[A-Za-z0-9_]+$/.test(sessionId)) {
+      return res.status(400).json({ error: 'INVALID_SESSION_ID' });
+    }
+    if (!stripe) {
+      return res.status(503).json({ error: 'STRIPE_NOT_CONFIGURED' });
+    }
+
+    try {
+      const session = await stripe.checkout.sessions.retrieve(sessionId);
+      const purchaseId = session?.metadata?.purchaseId;
+      if (!purchaseId || session?.metadata?.flowVersion !== FLOW_VERSION) {
+        return res.status(404).json({ error: 'PURCHASE_NOT_FOUND' });
+      }
+
+      const purchaseSnap = await db.collection('purchases').doc(purchaseId).get();
+      if (!purchaseSnap.exists || purchaseSnap.data().uid !== req.auth.uid) {
+        return res.status(403).json({ error: 'FORBIDDEN' });
+      }
+
+      const paid = session.payment_status === 'paid'
+        || session.payment_status === 'no_payment_required';
+      if (!paid || session.status !== 'complete') {
+        return res.status(202).json({ confirmed: false, status: session.status, paymentStatus: session.payment_status });
+      }
+
+      const result = await completePurchase(db, {
+        purchaseId,
+        providerEventId:       `confirm_${session.id}`,
+        gatewayEventId:        `confirm_${session.id}`,
+        providerPaymentId:     typeof session.payment_intent === 'string' ? session.payment_intent : null,
+        providerTransactionId: session.id,
+      });
+      if (!result.idempotent) {
+        await sendReceiptIfEligible(db, purchaseId, opts);
+      }
+      return res.json({ confirmed: true, purchaseId, idempotent: result.idempotent });
+    } catch (err) {
+      console.error('[checkout/stripe/confirm]', err.code || err.message);
+      if (!res.headersSent) res.status(502).json({ error: 'STRIPE_CONFIRM_ERROR' });
     }
   });
 
