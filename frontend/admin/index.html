@@ -104,8 +104,28 @@
         </div>
       </section>
 
+      <!-- Active / All Users List -->
+      <section class="panel" aria-label="Danh sách tài khoản">
+        <div class="panel-head">
+          <h2>Danh sách tài khoản hiện hành</h2>
+          <div class="btn-group" id="userFilterBtns">
+            <button type="button" class="btn secondary sm active-tab" data-filter="verified">Đã xác minh</button>
+            <button type="button" class="btn secondary sm" data-filter="all">Tất cả</button>
+            <button type="button" class="btn secondary sm" data-filter="paid">Đã thanh toán</button>
+            <button type="button" class="btn secondary sm" data-filter="anonymous">Ẩn danh</button>
+            <button type="button" class="btn secondary sm" data-filter="disabled">Bị khóa</button>
+          </div>
+        </div>
+        <form id="usersFilterForm" class="search" style="margin-bottom:12px">
+          <input id="usersSearchInput" class="field" placeholder="Lọc nhanh theo email, tên hiển thị hoặc UID…">
+          <button class="btn secondary" type="submit">Lọc danh sách</button>
+        </form>
+        <div id="usersSummary" class="empty" style="margin-bottom:10px"></div>
+        <div id="usersTable" class="table-wrap"></div>
+      </section>
+
       <!-- Customer Lookup -->
-      <section class="panel">
+      <section id="customerSection" class="panel">
         <div class="panel-head"><h2>Tìm khách hàng</h2></div>
         <form id="customerForm" class="search">
           <input id="customerQuery" class="field" placeholder="Email hoặc Firebase UID" required>
@@ -171,6 +191,8 @@
     let auth;
     let currentMe = null;
     let trafficDays = 14;
+    let usersFilter = 'verified';
+    let usersQuery = '';
     let lastCustomerQuery = '';
 
     const PAGE_LABELS = {
@@ -253,7 +275,7 @@
     }
 
     async function refreshDashboard() {
-      const tasks = [loadMetrics(), loadTraffic(trafficDays), loadPurchases(), loadPromos()];
+      const tasks = [loadMetrics(), loadTraffic(trafficDays), loadUsers(usersFilter, usersQuery), loadPurchases(), loadPromos()];
       if (currentMe && currentMe.isSuperAdmin) {
         tasks.push(loadAdminsList(), loadAuditLogs());
       }
@@ -377,6 +399,61 @@
         Object.assign(el('span', short(p.uid || p.id, 18), 'mono'), { title:p.uid || p.id }),
       ]));
     }
+    async function loadUsers(filter = 'verified', q = '') {
+      usersFilter = filter;
+      usersQuery = q;
+      document.querySelectorAll('#userFilterBtns button').forEach(btn => {
+        btn.classList.toggle('active-tab', btn.dataset.filter === filter);
+      });
+      const qs = new URLSearchParams({ filter, limit: '100' });
+      if (q) qs.set('q', q);
+      const data = await api(`/api/admin/users?${qs.toString()}`);
+      const c = data.counts || {};
+      const btnLabels = {
+        verified: `Đã xác minh (${c.verified ?? 0})`,
+        all: `Tất cả (${c.all ?? 0})`,
+        paid: `Đã thanh toán (${c.paid ?? 0})`,
+        anonymous: `Ẩn danh (${c.anonymous ?? 0})`,
+        disabled: `Bị khóa (${c.disabled ?? 0})`,
+      };
+      document.querySelectorAll('#userFilterBtns button').forEach(btn => {
+        if (btnLabels[btn.dataset.filter]) btn.textContent = btnLabels[btn.dataset.filter];
+      });
+      $('usersSummary').textContent = `Hiển thị ${(data.users || []).length} / ${data.filtered ?? 0} tài khoản phù hợp (sắp xếp theo đăng nhập gần nhất).`;
+
+      const rows = (data.users || []).map(u => {
+        const who = el('div');
+        who.append(el('strong', u.email || (u.isAnonymous ? 'Khách ẩn danh' : u.uid)));
+        if (u.displayName) who.append(el('div', u.displayName, 'empty'));
+        who.append(el('div', short(u.uid, 20), 'mono'));
+
+        const tags = el('div');
+        if (u.isSuperAdmin) tags.append(el('span', 'SUPER ADMIN', 'badge super'), document.createTextNode(' '));
+        else if (u.isAdmin) tags.append(el('span', 'ADMIN', 'badge active'), document.createTextNode(' '));
+        if (u.hasPaid) tags.append(el('span', 'PAID', 'badge paid'), document.createTextNode(' '));
+        if (u.isAnonymous) tags.append(el('span', 'Ẩn danh', 'badge'));
+        else if (u.providers && u.providers.includes('google.com')) tags.append(el('span', 'Google', 'badge'));
+        else tags.append(el('span', 'Email', 'badge'));
+
+        const st = u.disabled ? badge('disabled') : (u.emailVerified ? el('span', 'Hoạt động', 'badge active') : el('span', 'Chưa xác minh', 'badge'));
+        const btn = el('button', 'Xem chi tiết', 'btn secondary sm');
+        btn.type = 'button';
+        btn.addEventListener('click', async () => {
+          $('customerQuery').value = u.email || u.uid;
+          status('customerStatus', 'Đang tải chi tiết tài khoản…');
+          $('customerSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+          try {
+            await lookupCustomer(u.uid);
+            status('customerStatus', `Đang xem tài khoản ${u.email || u.uid}.`, 'ok');
+          } catch (err) {
+            status('customerStatus', `Không thể tải: ${err.code || err.message}`, 'error');
+          }
+        });
+        return [who, tags, st, date(u.lastSignInAt), date(u.createdAt), btn];
+      });
+      $('usersTable').replaceChildren(table(['Tài khoản','Loại / Quyền','Trạng thái','Đăng nhập gần nhất','Ngày tạo','Thao tác'], rows));
+    }
+
     async function loadPurchases() {
       const data = await api('/api/admin/purchases?limit=50');
       $('purchases').replaceChildren(purchaseTable(data.purchases));
@@ -517,6 +594,15 @@
       const btn = event.target.closest('button[data-days]');
       if (!btn) return;
       loadTraffic(Number(btn.dataset.days)).catch(err => console.error(err));
+    });
+    $('userFilterBtns').addEventListener('click', event => {
+      const btn = event.target.closest('button[data-filter]');
+      if (!btn) return;
+      loadUsers(btn.dataset.filter, $('usersSearchInput').value.trim()).catch(err => console.error(err));
+    });
+    $('usersFilterForm').addEventListener('submit', event => {
+      event.preventDefault();
+      loadUsers(usersFilter, $('usersSearchInput').value.trim()).catch(err => console.error(err));
     });
     $('customerForm').addEventListener('submit', async event => {
       event.preventDefault(); const query = $('customerQuery').value.trim(); const button = event.currentTarget.querySelector('button'); button.disabled = true; $('customer').classList.remove('show'); status('customerStatus','Đang tìm…');

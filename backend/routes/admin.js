@@ -214,6 +214,69 @@ function parseDays(value, fallback = 14) {
   return parsed >= 1 && parsed <= 90 ? parsed : null;
 }
 
+async function loadUsersList(db, firebaseAuth, { limit = 50, filter = 'all', q = '' } = {}) {
+  const [users, paidSnap] = await Promise.all([
+    listAllUsers(firebaseAuth),
+    db.collection('purchases').orderBy('createdAt', 'desc').limit(500).get().catch(() => ({ docs: [] })),
+  ]);
+  const paidUids = new Set();
+  for (const doc of paidSnap.docs || []) {
+    const p = doc.data();
+    if (p && p.status === 'paid' && p.uid) paidUids.add(p.uid);
+  }
+
+  const query = String(q || '').trim().toLowerCase();
+  const mapped = users.map(u => {
+    const providers = (u.providerData || []).map(p => p.providerId);
+    const isAnonymous = providers.length === 0 && !u.email;
+    return {
+      uid: u.uid,
+      email: u.email || null,
+      displayName: u.displayName || null,
+      emailVerified: u.emailVerified === true,
+      disabled: u.disabled === true,
+      providers,
+      isAnonymous,
+      isAdmin: hasAdminClaim(u),
+      isSuperAdmin: hasSuperAdminClaim(u),
+      hasPaid: paidUids.has(u.uid),
+      createdAt: u.metadata && u.metadata.creationTime || null,
+      lastSignInAt: u.metadata && u.metadata.lastSignInTime || null,
+    };
+  });
+
+  const filtered = mapped.filter(u => {
+    if (filter === 'verified' && !u.emailVerified) return false;
+    if (filter === 'anonymous' && !u.isAnonymous) return false;
+    if (filter === 'paid' && !u.hasPaid) return false;
+    if (filter === 'disabled' && !u.disabled) return false;
+    if (query) {
+      const hay = `${u.email || ''} ${u.displayName || ''} ${u.uid}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    const aTime = millis(a.lastSignInAt || a.createdAt);
+    const bTime = millis(b.lastSignInAt || b.createdAt);
+    return bTime - aTime;
+  });
+
+  return {
+    total: mapped.length,
+    filtered: filtered.length,
+    counts: {
+      all: mapped.length,
+      verified: mapped.filter(u => u.emailVerified).length,
+      anonymous: mapped.filter(u => u.isAnonymous).length,
+      paid: mapped.filter(u => u.hasPaid).length,
+      disabled: mapped.filter(u => u.disabled).length,
+    },
+    users: filtered.slice(0, limit),
+  };
+}
+
 async function loadAdmins(firebaseAuth) {
   const users = await listAllUsers(firebaseAuth);
   return users
@@ -254,6 +317,7 @@ function makeRouter({ db, firebaseAuth, opts = {} }) {
   const audit = opts.audit || (event => recordAdminRead(db, event));
   const services = {
     customer: opts.loadCustomer || (input => loadCustomer(db, firebaseAuth, input)),
+    users: opts.loadUsers || (input => loadUsersList(db, firebaseAuth, input)),
     purchases: opts.loadPurchases || (input => loadPurchases(db, input)),
     promos: opts.loadPromos || (input => loadPromos(db, input)),
     metrics: opts.loadMetrics || (() => loadMetrics(db, firebaseAuth)),
@@ -289,6 +353,19 @@ function makeRouter({ db, firebaseAuth, opts = {} }) {
     const traffic = await services.traffic({ days });
     await audit({ adminUid: req.auth.uid, action: 'traffic.read', detail: { days } });
     return res.json(traffic);
+  });
+
+  router.get('/admin/users', async (req, res) => {
+    const limit = parseLimit(req.query.limit, 100);
+    if (!limit) return res.status(400).json({ error: 'INVALID_LIMIT' });
+    const filter = typeof req.query.filter === 'string' ? req.query.filter.trim().toLowerCase() : 'all';
+    if (!['all', 'verified', 'anonymous', 'paid', 'disabled'].includes(filter)) {
+      return res.status(400).json({ error: 'INVALID_FILTER' });
+    }
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 120) : '';
+    const result = await services.users({ limit, filter, q });
+    await audit({ adminUid: req.auth.uid, action: 'users.list', detail: { filter } });
+    return res.json(result);
   });
 
   router.get('/admin/customer', async (req, res) => {
@@ -480,6 +557,7 @@ module.exports = {
   parseLimit,
   parseDays,
   loadCustomer,
+  loadUsersList,
   loadPurchases,
   loadPromos,
   loadMetrics,

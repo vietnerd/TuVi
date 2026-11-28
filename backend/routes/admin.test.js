@@ -20,6 +20,7 @@ function build(overrides = {}, { db = {}, firebaseAuth = {} } = {}) {
     rateLimiter: (_req, _res, next) => next(),
     audit: async event => { events.push(event); },
     loadCustomer: async input => ({ account: { uid: input.uid || 'customer-1', email: input.email || 'a@example.com' } }),
+    loadUsers: async ({ filter, q }) => ({ total: 3, filtered: 1, counts: { all: 3, verified: 2, anonymous: 1, paid: 1, disabled: 0 }, users: [{ uid: 'u1', email: 'a@example.com', filter, q }] }),
     loadPurchases: async () => [{ id: 'p1' }],
     loadPromos: async () => [{ id: 'promo1' }],
     loadMetrics: async () => ({ users: { total: 2 } }),
@@ -146,4 +147,43 @@ test('super admin routes reject regular admin and allow super admin mutations wi
   assert.ok(events.some(e => e.action === 'superadmin.role.update'));
   assert.ok(events.some(e => e.action === 'superadmin.promo.status'));
   assert.ok(events.some(e => e.action === 'superadmin.customer.disable'));
+});
+
+test('users list endpoint validates filter/limit and loadUsersList filters & sorts by activity', async () => {
+  const { loadUsersList } = require('./admin');
+  const { app, events } = build();
+  assert.equal((await request(app).get('/api/admin/users?filter=bogus')).status, 400);
+  assert.equal((await request(app).get('/api/admin/users?limit=0')).status, 400);
+  const res = await request(app).get('/api/admin/users?filter=verified&q=example');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.total, 3);
+  assert.equal(events[0].action, 'users.list');
+
+  const db = {
+    collection: () => ({
+      orderBy: () => ({
+        limit: () => ({
+          get: async () => ({ docs: [{ data: () => ({ status: 'paid', uid: 'u-paid' }) }] }),
+        }),
+      }),
+    }),
+  };
+  const firebaseAuth = {
+    listUsers: async () => ({
+      users: [
+        { uid: 'u-anon', email: null, emailVerified: false, disabled: false, providerData: [], metadata: { creationTime: '2026-11-01T00:00:00Z', lastSignInTime: '2026-11-01T00:00:00Z' } },
+        { uid: 'u-paid', email: 'buyer@tuviai.net', emailVerified: true, disabled: false, providerData: [{ providerId: 'google.com' }], metadata: { creationTime: '2026-11-02T00:00:00Z', lastSignInTime: '2026-11-28T00:00:00Z' } },
+      ],
+    }),
+  };
+  const all = await loadUsersList(db, firebaseAuth, { filter: 'all' });
+  assert.equal(all.counts.all, 2);
+  assert.equal(all.counts.verified, 1);
+  assert.equal(all.counts.anonymous, 1);
+  assert.equal(all.counts.paid, 1);
+  assert.equal(all.users[0].uid, 'u-paid', 'most recently active account must come first');
+
+  const paidOnly = await loadUsersList(db, firebaseAuth, { filter: 'paid' });
+  assert.equal(paidOnly.users.length, 1);
+  assert.equal(paidOnly.users[0].uid, 'u-paid');
 });
