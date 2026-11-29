@@ -15,6 +15,7 @@
     .pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid #efe0bd;font-size:13px;color:var(--muted)}
     .sort-btn{border:0;background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer;padding:0;display:inline-flex;align-items:center;gap:4px}.sort-btn:hover{color:var(--red)}
     .action-row{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+    tbody tr.clickable-row{cursor:pointer;transition:background .15s}tbody tr.clickable-row:hover{background:#fbf0d5}
     .customer{display:none;margin-top:18px}.customer.show{display:block}.identity{display:flex;flex-wrap:wrap;gap:10px 22px;padding:14px;background:#f9efd6;border-radius:12px;align-items:center}.identity span{color:var(--muted);font-size:12px;display:block}.identity strong{overflow-wrap:anywhere}.groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}.group{border:1px solid #ead8b0;border-radius:12px;padding:14px}.chip{display:inline-block;padding:5px 8px;background:#f4e5c2;border-radius:7px;margin:3px;font-size:12px}.empty{color:var(--muted);font-size:13px}.status{min-height:20px;margin-top:10px;color:var(--muted);font-size:13px}.status.error{color:#a31820}.status.ok{color:var(--green)}
     .two{display:grid;grid-template-columns:2fr 1fr;gap:18px}.two-eq{display:grid;grid-template-columns:1fr 1fr;gap:18px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--muted);font-weight:650;border-bottom:1px solid #e7d4aa;padding:9px 8px;white-space:nowrap}td{border-bottom:1px solid #f0e4c9;padding:9px 8px;vertical-align:top}.mono{font-family:ui-monospace,Consolas,monospace;font-size:11px;overflow-wrap:anywhere}.badge{display:inline-block;border-radius:999px;padding:3px 9px;background:#eee0bd;font-size:11px;font-weight:700}.badge.paid,.badge.active,.badge.ok{background:#dff0df;color:#226832}.badge.failed,.badge.canceled,.badge.disabled{background:#f7dcdc;color:#8e171d}.badge.super{background:linear-gradient(135deg,#e3b554,#b87d19);color:#2b1803;letter-spacing:.04em}
     .chart-box{margin-top:14px;padding:14px;background:#fffdf6;border:1px solid #ecdcb6;border-radius:14px}.chart-legend{display:flex;gap:16px;font-size:12px;color:var(--muted);margin-bottom:10px;flex-wrap:wrap}.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:middle}.bars{display:flex;align-items:flex-end;gap:6px;height:160px;padding:8px 4px 0;border-bottom:1px solid #e5d2a4;overflow-x:auto}.bar-col{flex:1;min-width:24px;display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;gap:3px}.bar-pair{display:flex;align-items:flex-end;gap:2px;height:132px;width:100%;justify-content:center}.bar{width:10px;border-radius:4px 4px 0 0;min-height:2px;transition:height .25s ease}.bar.pv{background:linear-gradient(180deg,var(--red2),var(--red))}.bar.sess{background:linear-gradient(180deg,#2da3b8,var(--teal))}.bar-lbl{font-size:10px;color:var(--muted);white-space:nowrap}
@@ -439,11 +440,71 @@
       tbl.append(body);
       return tbl;
     }
-    function purchaseTable(rows) {
-      return table(['Ngày','Sản phẩm','Gateway','Số tiền','Trạng thái','UID'], rows.map(p => [
-        date(p.paidAt || p.createdAt), p.productName || p.productId, p.gateway, money(p.priceSnapshot), badge(p.status),
-        Object.assign(el('span', short(p.uid || p.id, 18), 'mono'), { title:p.uid || p.id }),
-      ]));
+    async function openPurchaseCustomer(p) {
+      const target = p.uid || p.payerEmail;
+      if (!target) {
+        status('customerStatus', 'Giao dịch này không có UID hoặc email khách hàng.', 'error');
+        $('customerSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      $('customerQuery').value = p.payerEmail || p.uid;
+      status('customerStatus', `Đang tải thông tin khách hàng cho đơn ${short(p.purchaseId || p.id, 14)}…`);
+      $('customerSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      try {
+        await lookupCustomer(target);
+        status('customerStatus', `Đang xem khách hàng của giao dịch ${p.productName || p.productId} (${money(p.priceSnapshot)} · ${p.status}).`, 'ok');
+      } catch (err) {
+        const msg = err.code === 'CUSTOMER_NOT_FOUND'
+          ? `Không tìm thấy tài khoản (${target}) trong Firebase Auth — tài khoản có thể đã bị xóa trước đó.`
+          : `Không thể tải khách hàng: ${err.code || err.message}`;
+        status('customerStatus', msg, 'error');
+      }
+    }
+
+    function purchaseTable(rows, { interactive = false } = {}) {
+      if (!rows.length) return el('p', 'Chưa có dữ liệu.', 'empty');
+      const headers = interactive
+        ? ['Ngày','Sản phẩm','Gateway','Số tiền','Trạng thái','Khách hàng','Thao tác']
+        : ['Ngày','Sản phẩm','Gateway','Số tiền','Trạng thái','UID'];
+      const tbl = el('table');
+      const head = el('thead');
+      const trh = el('tr');
+      headers.forEach(h => trh.append(el('th', h)));
+      head.append(trh);
+      tbl.append(head);
+      const body = el('tbody');
+      rows.forEach(p => {
+        const tr = el('tr');
+        const who = el('div');
+        if (p.payerEmail) who.append(el('strong', p.payerEmail));
+        who.append(Object.assign(el('div', short(p.uid || p.id, 18), 'mono'), { title: p.uid || p.id }));
+
+        const cells = [
+          date(p.paidAt || p.createdAt),
+          p.productName || p.productId,
+          p.gateway,
+          money(p.priceSnapshot),
+          badge(p.status),
+          interactive ? who : Object.assign(el('span', short(p.uid || p.id, 18), 'mono'), { title: p.uid || p.id }),
+        ];
+        if (interactive) {
+          tr.className = 'clickable-row';
+          tr.title = 'Bấm để xem chi tiết khách hàng';
+          tr.addEventListener('click', () => openPurchaseCustomer(p));
+          const btn = el('button', 'Xem user', 'btn secondary sm');
+          btn.type = 'button';
+          btn.addEventListener('click', (e) => { e.stopPropagation(); openPurchaseCustomer(p); });
+          cells.push(btn);
+        }
+        cells.forEach(cell => {
+          const td = el('td');
+          td.append(cell instanceof Node ? cell : document.createTextNode(value(cell)));
+          tr.append(td);
+        });
+        body.append(tr);
+      });
+      tbl.append(body);
+      return tbl;
     }
     function sortableHeader(label, sortKey) {
       const btn = el('button', undefined, 'sort-btn');
@@ -573,7 +634,7 @@
 
     async function loadPurchases() {
       const data = await api('/api/admin/purchases?limit=50');
-      $('purchases').replaceChildren(purchaseTable(data.purchases));
+      $('purchases').replaceChildren(purchaseTable(data.purchases, { interactive: true }));
     }
 
     async function togglePromoStatus(promo) {
