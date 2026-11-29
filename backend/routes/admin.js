@@ -207,6 +207,13 @@ function parseLimit(value, fallback = 50) {
   return parsed >= 1 && parsed <= 100 ? parsed : null;
 }
 
+function parsePage(value, fallback = 1) {
+  if (value === undefined) return fallback;
+  if (!/^\d+$/.test(String(value))) return null;
+  const parsed = Number(value);
+  return parsed >= 1 && parsed <= 10000 ? parsed : null;
+}
+
 function parseDays(value, fallback = 14) {
   if (value === undefined) return fallback;
   if (!/^\d+$/.test(String(value))) return null;
@@ -214,7 +221,60 @@ function parseDays(value, fallback = 14) {
   return parsed >= 1 && parsed <= 90 ? parsed : null;
 }
 
-async function loadUsersList(db, firebaseAuth, { limit = 50, filter = 'all', q = '' } = {}) {
+async function deleteCollectionDocs(colRef) {
+  if (!colRef || typeof colRef.get !== 'function') return;
+  const snap = await colRef.get().catch(() => ({ docs: [] }));
+  for (const doc of snap.docs || []) {
+    if (doc.ref && typeof doc.ref.delete === 'function') {
+      await doc.ref.delete().catch(() => {});
+    }
+  }
+}
+
+async function cleanupDeletedUserFirestore(db, uid) {
+  if (!db || typeof db.collection !== 'function') return;
+  const userRef = db.collection('users').doc(uid);
+  // Delete nested answers under each profile before deleting profile docs
+  if (typeof userRef.collection === 'function') {
+    const profilesRef = userRef.collection('profiles');
+    const profilesSnap = await profilesRef.get().catch(() => ({ docs: [] }));
+    for (const pDoc of profilesSnap.docs || []) {
+      if (pDoc.ref && typeof pDoc.ref.collection === 'function') {
+        await deleteCollectionDocs(pDoc.ref.collection('answers'));
+      }
+      if (pDoc.ref && typeof pDoc.ref.delete === 'function') {
+        await pDoc.ref.delete().catch(() => {});
+      }
+    }
+    for (const sub of ['fengShuiProfiles', 'subscriptions', 'entitlements', 'readings', 'transactions']) {
+      await deleteCollectionDocs(userRef.collection(sub));
+    }
+  }
+  if (typeof userRef.delete === 'function') {
+    await userRef.delete().catch(() => {});
+  }
+  // Revoke active server sessions and auth identity mappings
+  for (const colName of ['sessions', 'auth_identities']) {
+    const col = db.collection(colName);
+    if (col && typeof col.where === 'function') {
+      const snap = await col.where('uid', '==', uid).get().catch(() => ({ docs: [] }));
+      for (const d of snap.docs || []) {
+        if (d.ref && typeof d.ref.delete === 'function') {
+          await d.ref.delete().catch(() => {});
+        }
+      }
+    }
+  }
+}
+
+async function loadUsersList(db, firebaseAuth, {
+  limit = 25,
+  page = 1,
+  filter = 'all',
+  sort = 'lastSignIn',
+  order = 'desc',
+  q = '',
+} = {}) {
   const [users, paidSnap] = await Promise.all([
     listAllUsers(firebaseAuth),
     db.collection('purchases').orderBy('createdAt', 'desc').limit(500).get().catch(() => ({ docs: [] })),
@@ -250,6 +310,7 @@ async function loadUsersList(db, firebaseAuth, { limit = 50, filter = 'all', q =
     if (filter === 'anonymous' && !u.isAnonymous) return false;
     if (filter === 'paid' && !u.hasPaid) return false;
     if (filter === 'disabled' && !u.disabled) return false;
+    if (filter === 'admin' && !u.isAdmin && !u.isSuperAdmin) return false;
     if (query) {
       const hay = `${u.email || ''} ${u.displayName || ''} ${u.uid}`.toLowerCase();
       if (!hay.includes(query)) return false;
@@ -257,23 +318,47 @@ async function loadUsersList(db, firebaseAuth, { limit = 50, filter = 'all', q =
     return true;
   });
 
+  const dir = order === 'asc' ? 1 : -1;
+  const statusRank = u => (u.disabled ? 0 : (u.hasPaid ? 3 : (u.emailVerified ? 2 : 1)));
   filtered.sort((a, b) => {
-    const aTime = millis(a.lastSignInAt || a.createdAt);
-    const bTime = millis(b.lastSignInAt || b.createdAt);
-    return bTime - aTime;
+    let cmp = 0;
+    if (sort === 'created') {
+      cmp = millis(a.createdAt) - millis(b.createdAt);
+    } else if (sort === 'email') {
+      const ae = (a.email || `~${a.uid}`).toLowerCase();
+      const be = (b.email || `~${b.uid}`).toLowerCase();
+      cmp = ae.localeCompare(be);
+    } else if (sort === 'status') {
+      cmp = statusRank(a) - statusRank(b);
+    } else {
+      cmp = millis(a.lastSignInAt || a.createdAt) - millis(b.lastSignInAt || b.createdAt);
+    }
+    if (cmp !== 0) return cmp * dir;
+    return millis(b.lastSignInAt || b.createdAt) - millis(a.lastSignInAt || a.createdAt);
   });
+
+  const pageSize = Math.max(1, Math.min(100, Number(limit) || 25));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(Math.max(1, Number(page) || 1), totalPages);
+  const startIdx = (safePage - 1) * pageSize;
 
   return {
     total: mapped.length,
     filtered: filtered.length,
+    page: safePage,
+    pageSize,
+    totalPages,
+    sort,
+    order,
     counts: {
       all: mapped.length,
       verified: mapped.filter(u => u.emailVerified).length,
       anonymous: mapped.filter(u => u.isAnonymous).length,
       paid: mapped.filter(u => u.hasPaid).length,
       disabled: mapped.filter(u => u.disabled).length,
+      admin: mapped.filter(u => u.isAdmin || u.isSuperAdmin).length,
     },
-    users: filtered.slice(0, limit),
+    users: filtered.slice(startIdx, startIdx + pageSize),
   };
 }
 
@@ -356,15 +441,25 @@ function makeRouter({ db, firebaseAuth, opts = {} }) {
   });
 
   router.get('/admin/users', async (req, res) => {
-    const limit = parseLimit(req.query.limit, 100);
+    const limit = parseLimit(req.query.limit, 25);
     if (!limit) return res.status(400).json({ error: 'INVALID_LIMIT' });
+    const page = parsePage(req.query.page, 1);
+    if (!page) return res.status(400).json({ error: 'INVALID_PAGE' });
     const filter = typeof req.query.filter === 'string' ? req.query.filter.trim().toLowerCase() : 'all';
-    if (!['all', 'verified', 'anonymous', 'paid', 'disabled'].includes(filter)) {
+    if (!['all', 'verified', 'anonymous', 'paid', 'disabled', 'admin'].includes(filter)) {
       return res.status(400).json({ error: 'INVALID_FILTER' });
     }
+    const sort = typeof req.query.sort === 'string' ? req.query.sort.trim() : 'lastSignIn';
+    if (!['lastSignIn', 'created', 'email', 'status'].includes(sort)) {
+      return res.status(400).json({ error: 'INVALID_SORT' });
+    }
+    const order = typeof req.query.order === 'string' ? req.query.order.trim().toLowerCase() : 'desc';
+    if (!['asc', 'desc'].includes(order)) {
+      return res.status(400).json({ error: 'INVALID_ORDER' });
+    }
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 120) : '';
-    const result = await services.users({ limit, filter, q });
-    await audit({ adminUid: req.auth.uid, action: 'users.list', detail: { filter } });
+    const result = await services.users({ limit, page, filter, sort, order, q });
+    await audit({ adminUid: req.auth.uid, action: 'users.list', detail: { filter, sort, order, page } });
     return res.json(result);
   });
 
@@ -539,6 +634,41 @@ function makeRouter({ db, firebaseAuth, opts = {} }) {
     });
 
     return res.json({ ok: true, uid: targetUid, disabled });
+  });
+
+  router.delete('/admin/customer/:uid', requireSuperAdmin, async (req, res) => {
+    const targetUid = String(req.params.uid || '').trim();
+    if (!targetUid) {
+      return res.status(400).json({ error: 'INVALID_INPUT' });
+    }
+    if (targetUid === req.auth.uid) {
+      return res.status(400).json({ error: 'CANNOT_DELETE_SELF' });
+    }
+
+    let target;
+    try {
+      target = await firebaseAuth.getUser(targetUid);
+    } catch (err) {
+      if (err && err.code === 'auth/user-not-found') {
+        return res.status(404).json({ error: 'CUSTOMER_NOT_FOUND' });
+      }
+      throw err;
+    }
+
+    if (hasSuperAdminClaim(target)) {
+      return res.status(403).json({ error: 'CANNOT_DELETE_SUPER_ADMIN' });
+    }
+
+    await firebaseAuth.deleteUser(targetUid);
+    await cleanupDeletedUserFirestore(db, targetUid);
+    await audit({
+      adminUid: req.auth.uid,
+      action: 'superadmin.customer.delete',
+      targetUid,
+      detail: { email: target.email || null },
+    });
+
+    return res.json({ ok: true, uid: targetUid, deleted: true });
   });
 
   router.get('/admin/audit-logs', requireSuperAdmin, async (req, res) => {

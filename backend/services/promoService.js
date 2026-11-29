@@ -151,15 +151,25 @@ async function redeemPromo(db, { rawCode, uid, profileId, now = new Date(), paye
     if (!freshPromoSnap.exists) throw promoError('PROMO_NOT_FOUND');
     validatePromoEligibility(freshPromoSnap.data(), nowMs);
 
-    // Idempotency — same (uid, profileId) pair already redeemed this code
-    if (redemptionSnap.exists) {
-      return { idempotent: true, purchaseId: redemptionSnap.data().purchaseId };
-    }
-
-    // Per-user limit check
     const freshPromo   = freshPromoSnap.data();
     const userCount    = counterSnap.exists ? (counterSnap.data().count || 0) : 0;
     const perUserLimit = freshPromo.perUserLimit != null ? freshPromo.perUserLimit : 1;
+
+    // Idempotency — one-time products and single-use promos never re-grant the
+    // same (uid, scopeKey). Multi-use subscription promos (perUserLimit > 1,
+    // e.g. internal bypass code NOPAY9) remain idempotent across double-clicks
+    // within 60 s, but allow re-redemption afterward so expired/exhausted
+    // periods renew EVERY quota key in the bundle (both Tử Vi and Phong Thủy).
+    if (redemptionSnap.exists) {
+      const prevData = redemptionSnap.data() || {};
+      const prevRedeemedMs = toMs(prevData.redeemedAt);
+      const isRecentRetry = prevRedeemedMs !== null && Math.abs(nowMs - prevRedeemedMs) < 60_000;
+      if (billingModel !== 'subscription' || perUserLimit <= 1 || isRecentRetry) {
+        return { idempotent: true, purchaseId: prevData.purchaseId };
+      }
+    }
+
+    // Per-user limit check
     if (userCount >= perUserLimit) throw promoError('PROMO_USER_LIMIT_EXCEEDED');
 
     // ── Write phase (all within same transaction) ─────────────────────────

@@ -102,20 +102,31 @@ test('super admin routes reject regular admin and allow super admin mutations wi
 
   const claimUpdates = [];
   const userUpdates = [];
+  const deletedUids = [];
   const promoStore = new Map([['abcdef0123456789', { status: 'active' }]]);
   const db = {
     collection: (col) => ({
       doc: (id) => ({
         get: async () => ({ exists: col === 'promo_codes' && promoStore.has(id), data: () => promoStore.get(id) }),
         update: async (patch) => { promoStore.set(id, { ...promoStore.get(id), ...patch }); },
+        delete: async () => {},
+        collection: () => ({ get: async () => ({ docs: [] }) }),
       }),
+      where: () => ({ get: async () => ({ docs: [] }) }),
     }),
   };
   const firebaseAuth = {
     getUserByEmail: async (email) => ({ uid: 'u-target', email, emailVerified: true, disabled: false, customClaims: {} }),
-    getUser: async (uid) => ({ uid, email: 'cust@example.com', emailVerified: true, disabled: false, customClaims: {} }),
+    getUser: async (uid) => ({
+      uid,
+      email: uid === 'u-super2' ? 'other-super@tuviai.net' : 'cust@example.com',
+      emailVerified: true,
+      disabled: false,
+      customClaims: uid === 'u-super2' ? { isAdmin: true, isSuperAdmin: true } : {},
+    }),
     setCustomUserClaims: async (uid, claims) => { claimUpdates.push({ uid, claims }); },
     updateUser: async (uid, patch) => { userUpdates.push({ uid, patch }); },
+    deleteUser: async (uid) => { deletedUids.push(uid); },
     revokeRefreshTokens: async () => {},
   };
   const { app: superApp, events } = build({
@@ -144,17 +155,30 @@ test('super admin routes reject regular admin and allow super admin mutations wi
   assert.equal(selfDisable.status, 400);
   assert.equal(selfDisable.body.error, 'CANNOT_DISABLE_SELF');
 
+  assert.equal((await request(regularApp).delete('/api/admin/customer/u-cust')).status, 403);
+  assert.equal((await request(superApp).delete('/api/admin/customer/admin-1')).status, 400);
+  assert.equal((await request(superApp).delete('/api/admin/customer/u-super2')).status, 403);
+
+  const delRes = await request(superApp).delete('/api/admin/customer/u-cust');
+  assert.equal(delRes.status, 200);
+  assert.equal(delRes.body.deleted, true);
+  assert.deepEqual(deletedUids, ['u-cust']);
+
   assert.ok(events.some(e => e.action === 'superadmin.role.update'));
   assert.ok(events.some(e => e.action === 'superadmin.promo.status'));
   assert.ok(events.some(e => e.action === 'superadmin.customer.disable'));
+  assert.ok(events.some(e => e.action === 'superadmin.customer.delete'));
 });
 
-test('users list endpoint validates filter/limit and loadUsersList filters & sorts by activity', async () => {
+test('users list endpoint validates filter/limit/sort/page and loadUsersList paginates & sorts', async () => {
   const { loadUsersList } = require('./admin');
   const { app, events } = build();
   assert.equal((await request(app).get('/api/admin/users?filter=bogus')).status, 400);
   assert.equal((await request(app).get('/api/admin/users?limit=0')).status, 400);
-  const res = await request(app).get('/api/admin/users?filter=verified&q=example');
+  assert.equal((await request(app).get('/api/admin/users?sort=bogus')).status, 400);
+  assert.equal((await request(app).get('/api/admin/users?order=sideways')).status, 400);
+  assert.equal((await request(app).get('/api/admin/users?page=0')).status, 400);
+  const res = await request(app).get('/api/admin/users?filter=verified&q=example&sort=email&order=asc&page=1&limit=25');
   assert.equal(res.status, 200);
   assert.equal(res.body.total, 3);
   assert.equal(events[0].action, 'users.list');
@@ -173,17 +197,29 @@ test('users list endpoint validates filter/limit and loadUsersList filters & sor
       users: [
         { uid: 'u-anon', email: null, emailVerified: false, disabled: false, providerData: [], metadata: { creationTime: '2026-11-01T00:00:00Z', lastSignInTime: '2026-11-01T00:00:00Z' } },
         { uid: 'u-paid', email: 'buyer@tuviai.net', emailVerified: true, disabled: false, providerData: [{ providerId: 'google.com' }], metadata: { creationTime: '2026-11-02T00:00:00Z', lastSignInTime: '2026-11-28T00:00:00Z' } },
+        { uid: 'u-adm', email: 'alpha@tuviai.net', emailVerified: true, disabled: false, customClaims: { isAdmin: true }, providerData: [{ providerId: 'google.com' }], metadata: { creationTime: '2026-11-05T00:00:00Z', lastSignInTime: '2026-11-10T00:00:00Z' } },
       ],
     }),
   };
-  const all = await loadUsersList(db, firebaseAuth, { filter: 'all' });
-  assert.equal(all.counts.all, 2);
-  assert.equal(all.counts.verified, 1);
+  const all = await loadUsersList(db, firebaseAuth, { filter: 'all', limit: 2, page: 1 });
+  assert.equal(all.counts.all, 3);
+  assert.equal(all.counts.verified, 2);
   assert.equal(all.counts.anonymous, 1);
   assert.equal(all.counts.paid, 1);
+  assert.equal(all.counts.admin, 1);
+  assert.equal(all.totalPages, 2);
+  assert.equal(all.users.length, 2);
   assert.equal(all.users[0].uid, 'u-paid', 'most recently active account must come first');
 
-  const paidOnly = await loadUsersList(db, firebaseAuth, { filter: 'paid' });
-  assert.equal(paidOnly.users.length, 1);
-  assert.equal(paidOnly.users[0].uid, 'u-paid');
+  const page2 = await loadUsersList(db, firebaseAuth, { filter: 'all', limit: 2, page: 2 });
+  assert.equal(page2.page, 2);
+  assert.equal(page2.users.length, 1);
+  assert.equal(page2.users[0].uid, 'u-anon');
+
+  const byEmail = await loadUsersList(db, firebaseAuth, { filter: 'verified', sort: 'email', order: 'asc' });
+  assert.deepEqual(byEmail.users.map(u => u.email), ['alpha@tuviai.net', 'buyer@tuviai.net']);
+
+  const adminOnly = await loadUsersList(db, firebaseAuth, { filter: 'admin' });
+  assert.equal(adminOnly.users.length, 1);
+  assert.equal(adminOnly.users[0].uid, 'u-adm');
 });

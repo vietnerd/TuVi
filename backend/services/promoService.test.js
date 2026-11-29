@@ -694,6 +694,42 @@ test('redeemPromo: bundle product does not require profileId', async () => {
   assert.equal(result.idempotent, false);
 });
 
+test('redeemPromo: multi-use bundle promo (e.g. NOPAY9) renews both Tu Vi and Phong Thuy on later re-redemption', async () => {
+  const db = makeMemoryDb();
+  seedBundlePromo(db, HASH_KEY_BUNDLE, { perUserLimit: 999 });
+  seedBundleProduct(db, { quotas: { tuvi: 10, phongthuy: 4 } });
+
+  const first = await redeemPromo(db, { rawCode: 'BUNDLETEST2026', uid: UID, now: NOW });
+  assert.equal(first.idempotent, false);
+
+  // Immediate double-submit (within 60s) stays idempotent
+  const dup = await redeemPromo(db, {
+    rawCode: 'BUNDLETEST2026', uid: UID, now: new Date(NOW.getTime() + 10_000),
+  });
+  assert.equal(dup.idempotent, true);
+  assert.equal(dup.purchaseId, first.purchaseId);
+
+  // Simulate expired period + exhausted Phong Thuy quota, then redeem again later
+  db._store.set(`users/${UID}/subscriptions/phongthuy`, {
+    ...db._get(`users/${UID}/subscriptions/phongthuy`),
+    usageThisPeriod: 4,
+    currentPeriodEnd: new Date(NOW.getTime() + 30 * 86400 * 1000),
+  });
+  const later = new Date(NOW.getTime() + 35 * 86400 * 1000);
+  const renewed = await redeemPromo(db, { rawCode: 'BUNDLETEST2026', uid: UID, now: later });
+  assert.equal(renewed.idempotent, false);
+  assert.notEqual(renewed.purchaseId, first.purchaseId);
+
+  const tuviSub = db._get(`users/${UID}/subscriptions/tuvi`);
+  const ptSub   = db._get(`users/${UID}/subscriptions/phongthuy`);
+  assert.equal(tuviSub.periodNumber, 2);
+  assert.equal(tuviSub.usageThisPeriod, 0);
+  assert.equal(ptSub.periodNumber, 2);
+  assert.equal(ptSub.usageThisPeriod, 0);
+  assert.equal(ptSub.quotaLimit, 4);
+  assert.equal(ptSub.status, 'active');
+});
+
 // ── Receipt email ─────────────────────────────────────────────────────────────
 
 test('redeemPromo: payerEmail is stored on the purchase doc and a receipt is sent when given', async () => {

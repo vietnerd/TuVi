@@ -2714,6 +2714,7 @@
     const [readingView, setReadingView] = useS("selected");
     const [isPaidUser, setIsPaidUser] = useS(false);
     const [subscriptionInfo, setSubscriptionInfo] = useS(null);
+    const [signedInEmail, setSignedInEmail] = useS("");
     const [infoLoading, setInfoLoading] = useS(false);
     const [error, setError] = useS("");
     const [notice, setNotice] = useS("");
@@ -2947,6 +2948,8 @@
 
     async function signInWithFirebase(idToken, uid) {
       await apiJson("/api/auth/session", { idToken });
+      const user = (typeof firebase !== "undefined" && firebase.apps?.length) ? firebase.auth().currentUser : null;
+      setSignedInEmail(user && !user.isAnonymous ? (user.email || "") : "");
       localStorage.setItem("tuvi_sessionReady", "1");
       localStorage.setItem("tuvi_firebaseUid", uid);
       userId.current = uid;
@@ -3018,6 +3021,7 @@
       setSessionReady(false);
       setIsPaidUser(false);
       setSubscriptionInfo(null);
+      setSignedInEmail("");
       setClaimedFreeQId(null);
       setFreeAnswerInfo(null);
       setFreeLimitModal(null);
@@ -3425,8 +3429,9 @@
           return { error: PROMO_ERR_VI[json.error] || json.error || "PROMO_ERROR" };
         }
         setIsPaidUser(true);
+        await refreshPaidStatus();
         setReadingText(""); setReadingBundle(null); setReadingView("selected");
-        setNotice("✅ Mã đã được xác nhận. Chọn một phần để đọc hoặc mục 9 để xem toàn bộ.");
+        setNotice("✅ Mã đã được xác nhận cho cả Tử Vi & Phong Thủy. Chọn một phần để đọc hoặc mục 9 để xem toàn bộ.");
         setScreen("chart");
         return { success: true };
       } catch(e) { return { error: "Lỗi kết nối: " + e.message }; }
@@ -3524,28 +3529,31 @@
                             color:'var(--gold-soft)'}}>占</span>
               <span style={{fontFamily:'var(--font-display)',fontWeight:700,color:'var(--red)',fontSize:14}}>Tử Vi AI</span>
             </a>
-            {/* Own flex-wrap so if it doesn't fit next to the logo on a
-                narrow phone, it drops to its own full-width row rather than
-                pushing the language toggle off-screen (owner-verified bug,
-                2026-07-16 — confirm on a real narrow device after deploy). */}
-            <div className="desktop-nav-links" style={{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap',justifyContent:'flex-end'}}>
-              <button onClick={() => { accountReturnToRef.current = ""; openCheckout("tuviai.bundle.monthly"); }}
-                style={{fontFamily:'var(--font-ui)',fontSize:11,color:'var(--ink-soft)',background:'transparent',
-                        border:'1px solid var(--gold-line)',padding:'5px 10px',borderRadius:8,fontWeight:600,
-                        whiteSpace:'nowrap',cursor:'pointer'}}>👤 Tài khoản</button>
-              <a href="/iching/" style={{textDecoration:'none',fontFamily:'var(--font-ui)',
-                                              fontSize:11,color:'var(--ink-soft)',
-                                              border:'1px solid var(--gold-line)',
-                                              padding:'5px 10px',borderRadius:8,fontWeight:600,whiteSpace:'nowrap'}}>{tt(lang,"nav_iching")}</a>
-              <a href="/phongthuynha/" style={{textDecoration:'none',fontFamily:'var(--font-ui)',
-                                              fontSize:11,color:'var(--ink-soft)',
-                                              border:'1px solid var(--gold-line)',
-                                              padding:'5px 10px',borderRadius:8,fontWeight:600,whiteSpace:'nowrap'}}>{tt(lang,"nav_phongthuy")}</a>
+            <div style={{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap',justifyContent:'flex-end'}}>
+              <button type="button"
+                onClick={() => { accountReturnToRef.current = ""; openCheckout("tuviai.bundle.monthly"); }}
+                title={signedInEmail || (lang === "en" ? "Sign in to your account" : "Đăng nhập tài khoản")}
+                style={{
+                  fontFamily:'var(--font-ui)', fontSize:11.5, fontWeight:700,
+                  padding:'6px 11px', borderRadius:999, whiteSpace:'nowrap', cursor:'pointer',
+                  display:'inline-flex', alignItems:'center', gap:5,
+                  ...(isPaidUser
+                    ? { background:'color-mix(in srgb,#2d7c1d 12%,var(--card))', color:'#25631c', border:'1px solid color-mix(in srgb,#2d7c1d 40%,transparent)' }
+                    : signedInEmail
+                      ? { background:'var(--paper)', color:'var(--ink)', border:'1px solid var(--gold-line)' }
+                      : { background:'var(--red)', color:'#fff', border:'1px solid var(--red)' })
+                }}>
+                {isPaidUser
+                  ? (lang === "en" ? "✓ Pro Account" : "✓ Gói tháng")
+                  : signedInEmail
+                    ? (lang === "en" ? "👤 Account" : "👤 Tài khoản")
+                    : (lang === "en" ? "👤 Sign in" : "👤 Đăng nhập")}
+              </button>
               <div role="group" aria-label="Language" style={{display:'flex',border:'1px solid var(--gold-line)',borderRadius:8,overflow:'hidden',fontFamily:'var(--font-ui)',fontSize:11,fontWeight:700,flexShrink:0}}>
-                <button onClick={() => setLang("vi")} aria-pressed={lang==="vi"}
-                  style={{border:0,cursor:'pointer',padding:'5px 9px',background:lang==="vi"?'var(--red)':'transparent',color:lang==="vi"?'#fff':'var(--ink-soft)'}}>VN</button>
-                <button onClick={() => setLang("en")} aria-pressed={lang==="en"}
-                  style={{border:0,cursor:'pointer',padding:'5px 9px',background:lang==="en"?'var(--red)':'transparent',color:lang==="en"?'#fff':'var(--ink-soft)'}}>EN</button>
+                <button type="button" onClick={() => setLang("vi")} aria-pressed={lang==="vi"}
+                  style={{border:0,cursor:'pointer',padding:'5px 8px',background:lang==="vi"?'var(--red)':'transparent',color:lang==="vi"?'#fff':'var(--ink-soft)'}}>VN</button>
+                <button type="button" onClick={() => setLang("en")} aria-pressed={lang==="en"}
+                  style={{border:0,cursor:'pointer',padding:'5px 8px',background:lang==="en"?'var(--red)':'transparent',color:lang==="en"?'#fff':'var(--ink-soft)'}}>EN</button>
               </div>
             </div>
           </nav>

@@ -9,14 +9,19 @@
     *{box-sizing:border-box} body{margin:0;background:#efe2c2;color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif} button,input,select{font:inherit}
     .top{height:70px;background:var(--paper);border-bottom:1px solid #e7d5ab;display:flex;align-items:center;justify-content:space-between;padding:0 28px;position:sticky;top:0;z-index:10}.brand{display:flex;align-items:center;gap:12px;color:var(--red);font-family:Georgia,serif;font-weight:800;font-size:21px}.mark{display:grid;place-items:center;width:42px;height:42px;border-radius:10px;background:var(--red);color:#edc966;font-size:24px}.operator{display:flex;gap:10px;align-items:center;font-size:13px}.operator strong{display:block}.shell{max-width:1280px;margin:0 auto;padding:26px}.title-row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px}.title{margin:0;font-family:Georgia,serif;color:var(--red);font-size:30px}.subtitle{margin:6px 0 0;color:var(--muted);font-size:14px}
     .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:18px}.card{background:var(--paper);border:1px solid #ead8b0;border-radius:16px;box-shadow:var(--shadow);padding:18px}.metric-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-weight:650}.metric-value{font-size:28px;font-weight:750;margin-top:8px;color:var(--red)}.metric-sub{font-size:12px;color:var(--muted);margin-top:5px}
-    .panel{margin-top:18px;background:var(--paper);border:1px solid #ead8b0;border-radius:18px;box-shadow:var(--shadow);padding:20px}.panel-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}.panel h2{font-family:Georgia,serif;color:var(--red);margin:0;font-size:20px}.panel h3{font-size:15px;margin:0 0 10px;color:var(--ink)}.search{display:grid;grid-template-columns:1fr 180px;gap:10px}.role-form{display:grid;grid-template-columns:1fr 170px 150px;gap:10px;margin-top:12px}.field{width:100%;border:1px solid var(--line);border-radius:10px;background:#fffdf7;color:var(--ink);padding:11px 14px;outline:none}.field:focus{border-color:var(--red);box-shadow:0 0 0 3px rgba(159,31,36,.1)}.btn{border:0;border-radius:10px;padding:10px 15px;background:linear-gradient(135deg,var(--red2),#8e171d);color:#fff;font-weight:700;cursor:pointer;white-space:nowrap}.btn.secondary{background:transparent;color:var(--red);border:1px solid var(--red)}.btn.gold{background:linear-gradient(135deg,#c9942f,#9f6c16);color:#fff}.btn.sm{padding:6px 11px;font-size:12px;border-radius:8px}.btn.active-tab{background:var(--red);color:#fff;border-color:var(--red)}.btn:disabled{opacity:.55;cursor:wait}.btn-group{display:flex;gap:6px;flex-wrap:wrap}
+    .panel{margin-top:18px;background:var(--paper);border:1px solid #ead8b0;border-radius:18px;box-shadow:var(--shadow);padding:20px}.panel-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}.panel h2{font-family:Georgia,serif;color:var(--red);margin:0;font-size:20px}.panel h3{font-size:15px;margin:0 0 10px;color:var(--ink)}.search{display:grid;grid-template-columns:1fr 180px;gap:10px}.role-form{display:grid;grid-template-columns:1fr 170px 150px;gap:10px;margin-top:12px}.field{width:100%;border:1px solid var(--line);border-radius:10px;background:#fffdf7;color:var(--ink);padding:11px 14px;outline:none}.field:focus{border-color:var(--red);box-shadow:0 0 0 3px rgba(159,31,36,.1)}.btn{border:0;border-radius:10px;padding:10px 15px;background:linear-gradient(135deg,var(--red2),#8e171d);color:#fff;font-weight:700;cursor:pointer;white-space:nowrap}.btn.secondary{background:transparent;color:var(--red);border:1px solid var(--red)}.btn.danger{background:linear-gradient(135deg,#b42318,#7a1414);color:#fff}.btn.gold{background:linear-gradient(135deg,#c9942f,#9f6c16);color:#fff}.btn.sm{padding:6px 11px;font-size:12px;border-radius:8px}.btn.active-tab{background:var(--red);color:#fff;border-color:var(--red)}.btn:disabled{opacity:.45;cursor:not-allowed}.btn-group{display:flex;gap:6px;flex-wrap:wrap}
+    .quick-nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding:10px 12px;background:var(--paper);border:1px solid #ead8b0;border-radius:14px;box-shadow:var(--shadow)}.quick-nav a{text-decoration:none;color:var(--ink);font-size:13px;font-weight:650;padding:6px 12px;border-radius:999px;border:1px solid #e4cfa0;background:#fffaf0;transition:background .15s,color .15s}.quick-nav a:hover{background:var(--red);color:#fff;border-color:var(--red)}
+    .users-controls{display:grid;grid-template-columns:minmax(180px,1fr) 185px 135px 120px auto;gap:8px;margin-bottom:12px;align-items:center}
+    .pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid #efe0bd;font-size:13px;color:var(--muted)}
+    .sort-btn{border:0;background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer;padding:0;display:inline-flex;align-items:center;gap:4px}.sort-btn:hover{color:var(--red)}
+    .action-row{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
     .customer{display:none;margin-top:18px}.customer.show{display:block}.identity{display:flex;flex-wrap:wrap;gap:10px 22px;padding:14px;background:#f9efd6;border-radius:12px;align-items:center}.identity span{color:var(--muted);font-size:12px;display:block}.identity strong{overflow-wrap:anywhere}.groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}.group{border:1px solid #ead8b0;border-radius:12px;padding:14px}.chip{display:inline-block;padding:5px 8px;background:#f4e5c2;border-radius:7px;margin:3px;font-size:12px}.empty{color:var(--muted);font-size:13px}.status{min-height:20px;margin-top:10px;color:var(--muted);font-size:13px}.status.error{color:#a31820}.status.ok{color:var(--green)}
     .two{display:grid;grid-template-columns:2fr 1fr;gap:18px}.two-eq{display:grid;grid-template-columns:1fr 1fr;gap:18px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;color:var(--muted);font-weight:650;border-bottom:1px solid #e7d4aa;padding:9px 8px;white-space:nowrap}td{border-bottom:1px solid #f0e4c9;padding:9px 8px;vertical-align:top}.mono{font-family:ui-monospace,Consolas,monospace;font-size:11px;overflow-wrap:anywhere}.badge{display:inline-block;border-radius:999px;padding:3px 9px;background:#eee0bd;font-size:11px;font-weight:700}.badge.paid,.badge.active,.badge.ok{background:#dff0df;color:#226832}.badge.failed,.badge.canceled,.badge.disabled{background:#f7dcdc;color:#8e171d}.badge.super{background:linear-gradient(135deg,#e3b554,#b87d19);color:#2b1803;letter-spacing:.04em}
     .chart-box{margin-top:14px;padding:14px;background:#fffdf6;border:1px solid #ecdcb6;border-radius:14px}.chart-legend{display:flex;gap:16px;font-size:12px;color:var(--muted);margin-bottom:10px;flex-wrap:wrap}.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:middle}.bars{display:flex;align-items:flex-end;gap:6px;height:160px;padding:8px 4px 0;border-bottom:1px solid #e5d2a4;overflow-x:auto}.bar-col{flex:1;min-width:24px;display:flex;flex-direction:column;align-items:center;height:100%;justify-content:flex-end;gap:3px}.bar-pair{display:flex;align-items:flex-end;gap:2px;height:132px;width:100%;justify-content:center}.bar{width:10px;border-radius:4px 4px 0 0;min-height:2px;transition:height .25s ease}.bar.pv{background:linear-gradient(180deg,var(--red2),var(--red))}.bar.sess{background:linear-gradient(180deg,#2da3b8,var(--teal))}.bar-lbl{font-size:10px;color:var(--muted);white-space:nowrap}
     .hourly{display:flex;align-items:flex-end;gap:3px;height:64px;padding-top:6px;border-bottom:1px solid #ead8b0}.h-col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}.h-bar{width:100%;max-width:14px;background:var(--gold);border-radius:3px 3px 0 0;min-height:2px}.h-lbl{font-size:9px;color:var(--muted);margin-top:3px}
     .meter-list{display:flex;flex-direction:column;gap:8px}.meter-row{display:flex;flex-direction:column;gap:3px;font-size:12px}.meter-top{display:flex;justify-content:space-between;gap:8px}.meter-track{height:7px;background:#efe2c2;border-radius:999px;overflow:hidden}.meter-fill{height:100%;background:linear-gradient(90deg,var(--gold),var(--red));border-radius:999px}
     .login{min-height:100vh;display:grid;place-items:center;padding:20px}.login-box{width:min(430px,100%);background:var(--paper);padding:30px;border:1px solid #e2c98f;border-radius:20px;box-shadow:var(--shadow)}.login-box h1{font-family:Georgia,serif;color:var(--red);margin:16px 0 8px}.login-box p{color:var(--muted);line-height:1.5}.login-box .field{margin-top:10px}.login-box .btn{width:100%;margin-top:12px;padding:12px}.divider{text-align:center;color:var(--muted);font-size:12px;margin:14px 0 2px}.hidden{display:none!important}
-    @media(max-width:900px){.grid{grid-template-columns:repeat(2,1fr)}.two,.two-eq,.groups,.role-form{grid-template-columns:1fr}.shell{padding:16px}.top{padding:0 16px}.search{grid-template-columns:1fr}.operator .who{display:none}}
+    @media(max-width:900px){.grid{grid-template-columns:repeat(2,1fr)}.two,.two-eq,.groups,.role-form,.users-controls{grid-template-columns:1fr}.shell{padding:16px}.top{padding:0 16px}.search{grid-template-columns:1fr}.operator .who{display:none}.action-row{margin-left:0}}
     @media(max-width:480px){.grid{grid-template-columns:1fr 1fr}.metric-value{font-size:22px}.title{font-size:24px}.card{padding:14px}}
   </style>
 </head>
@@ -54,7 +59,16 @@
         </div>
       </div>
 
-      <section class="grid" aria-label="Số liệu tài khoản và doanh thu">
+      <nav class="quick-nav" aria-label="Điều hướng nhanh">
+        <a href="#metricsSection">📊 Tổng quan</a>
+        <a href="#trafficSection">📈 Lưu lượng (Traffic)</a>
+        <a href="#usersSection">👥 Tài khoản hiện hành</a>
+        <a href="#customerSection">🔍 Tìm khách hàng</a>
+        <a href="#purchasesSection">💳 Giao dịch &amp; Mã ưu đãi</a>
+        <a id="superAdminNavLink" href="#superAdminPanel" class="hidden">👑 Super Admin</a>
+      </nav>
+
+      <section id="metricsSection" class="grid" aria-label="Số liệu tài khoản và doanh thu">
         <article class="card"><div class="metric-label">Tổng tài khoản</div><div id="mUsers" class="metric-value">—</div><div id="mAdmins" class="metric-sub"></div></article>
         <article class="card"><div class="metric-label">Đã xác minh</div><div id="mVerified" class="metric-value">—</div><div id="mDisabled" class="metric-sub"></div></article>
         <article class="card"><div class="metric-label">Khách đã thanh toán*</div><div id="mPaying" class="metric-value">—</div><div class="metric-sub">Trong 500 đơn gần nhất</div></article>
@@ -62,7 +76,7 @@
       </section>
 
       <!-- Traffic Analytics -->
-      <section class="panel" aria-label="Lưu lượng truy cập">
+      <section id="trafficSection" class="panel" aria-label="Lưu lượng truy cập">
         <div class="panel-head">
           <h2>Lưu lượng truy cập (Traffic)</h2>
           <div class="btn-group" id="trafficRangeBtns">
@@ -105,23 +119,49 @@
       </section>
 
       <!-- Active / All Users List -->
-      <section class="panel" aria-label="Danh sách tài khoản">
+      <section id="usersSection" class="panel" aria-label="Danh sách tài khoản">
         <div class="panel-head">
           <h2>Danh sách tài khoản hiện hành</h2>
           <div class="btn-group" id="userFilterBtns">
             <button type="button" class="btn secondary sm active-tab" data-filter="verified">Đã xác minh</button>
             <button type="button" class="btn secondary sm" data-filter="all">Tất cả</button>
             <button type="button" class="btn secondary sm" data-filter="paid">Đã thanh toán</button>
+            <button type="button" class="btn secondary sm" data-filter="admin">Admin</button>
             <button type="button" class="btn secondary sm" data-filter="anonymous">Ẩn danh</button>
             <button type="button" class="btn secondary sm" data-filter="disabled">Bị khóa</button>
           </div>
         </div>
-        <form id="usersFilterForm" class="search" style="margin-bottom:12px">
+        <form id="usersFilterForm" class="users-controls">
           <input id="usersSearchInput" class="field" placeholder="Lọc nhanh theo email, tên hiển thị hoặc UID…">
-          <button class="btn secondary" type="submit">Lọc danh sách</button>
+          <select id="usersSortSelect" class="field" aria-label="Sắp xếp theo">
+            <option value="lastSignIn">Sắp xếp: Đăng nhập gần nhất</option>
+            <option value="created">Sắp xếp: Ngày tạo</option>
+            <option value="email">Sắp xếp: Email (A–Z)</option>
+            <option value="status">Sắp xếp: Trạng thái</option>
+          </select>
+          <select id="usersOrderSelect" class="field" aria-label="Thứ tự">
+            <option value="desc">↓ Giảm dần</option>
+            <option value="asc">↑ Tăng dần</option>
+          </select>
+          <select id="usersPageSizeSelect" class="field" aria-label="Số dòng mỗi trang">
+            <option value="15">15 / trang</option>
+            <option value="25" selected>25 / trang</option>
+            <option value="50">50 / trang</option>
+            <option value="100">100 / trang</option>
+          </select>
+          <button class="btn secondary" type="submit">Lọc</button>
         </form>
         <div id="usersSummary" class="empty" style="margin-bottom:10px"></div>
         <div id="usersTable" class="table-wrap"></div>
+        <div id="usersPager" class="pager">
+          <span id="usersPagerInfo">—</span>
+          <div class="btn-group">
+            <button id="usersFirstBtn" type="button" class="btn secondary sm">« Đầu</button>
+            <button id="usersPrevBtn" type="button" class="btn secondary sm">‹ Trước</button>
+            <button id="usersNextBtn" type="button" class="btn secondary sm">Sau ›</button>
+            <button id="usersLastBtn" type="button" class="btn secondary sm">Cuối »</button>
+          </div>
+        </div>
       </section>
 
       <!-- Customer Lookup -->
@@ -144,7 +184,7 @@
         </div>
       </section>
 
-      <div class="two">
+      <div id="purchasesSection" class="two">
         <section class="panel"><div class="panel-head"><h2>Giao dịch gần đây</h2></div><div id="purchases" class="table-wrap"></div></section>
         <section class="panel"><div class="panel-head"><h2>Mã ưu đãi</h2></div><div id="promoStatus" class="status" role="status" style="margin-top:0;margin-bottom:6px"></div><div id="promos" class="table-wrap"></div></section>
       </div>
@@ -193,6 +233,11 @@
     let trafficDays = 14;
     let usersFilter = 'verified';
     let usersQuery = '';
+    let usersSort = 'lastSignIn';
+    let usersOrder = 'desc';
+    let usersPage = 1;
+    let usersPageSize = 25;
+    let usersTotalPages = 1;
     let lastCustomerQuery = '';
 
     const PAGE_LABELS = {
@@ -268,6 +313,7 @@
       badgeEl.className = me.isSuperAdmin ? 'badge super' : 'badge';
       $('pageTitle').textContent = me.isSuperAdmin ? 'Trung tâm điều hành · Super Admin' : 'Trung tâm hỗ trợ · Admin';
       $('superAdminPanel').classList.toggle('hidden', !me.isSuperAdmin);
+      $('superAdminNavLink').classList.toggle('hidden', !me.isSuperAdmin);
 
       loginView.classList.add('hidden');
       dashboard.classList.remove('hidden');
@@ -399,13 +445,40 @@
         Object.assign(el('span', short(p.uid || p.id, 18), 'mono'), { title:p.uid || p.id }),
       ]));
     }
-    async function loadUsers(filter = 'verified', q = '') {
+    function sortableHeader(label, sortKey) {
+      const btn = el('button', undefined, 'sort-btn');
+      btn.type = 'button';
+      const active = usersSort === sortKey;
+      const arrow = active ? (usersOrder === 'asc' ? ' ▲' : ' ▼') : '';
+      btn.textContent = label + arrow;
+      btn.addEventListener('click', () => {
+        if (usersSort === sortKey) {
+          usersOrder = usersOrder === 'asc' ? 'desc' : 'asc';
+        } else {
+          usersSort = sortKey;
+          usersOrder = sortKey === 'email' ? 'asc' : 'desc';
+        }
+        $('usersSortSelect').value = usersSort;
+        $('usersOrderSelect').value = usersOrder;
+        loadUsers(usersFilter, usersQuery, 1).catch(err => console.error(err));
+      });
+      return btn;
+    }
+
+    async function loadUsers(filter = usersFilter, q = usersQuery, page = usersPage) {
       usersFilter = filter;
       usersQuery = q;
+      usersPage = Math.max(1, Number(page) || 1);
       document.querySelectorAll('#userFilterBtns button').forEach(btn => {
         btn.classList.toggle('active-tab', btn.dataset.filter === filter);
       });
-      const qs = new URLSearchParams({ filter, limit: '100' });
+      const qs = new URLSearchParams({
+        filter,
+        sort: usersSort,
+        order: usersOrder,
+        page: String(usersPage),
+        limit: String(usersPageSize),
+      });
       if (q) qs.set('q', q);
       const data = await api(`/api/admin/users?${qs.toString()}`);
       const c = data.counts || {};
@@ -413,13 +486,27 @@
         verified: `Đã xác minh (${c.verified ?? 0})`,
         all: `Tất cả (${c.all ?? 0})`,
         paid: `Đã thanh toán (${c.paid ?? 0})`,
+        admin: `Admin (${c.admin ?? 0})`,
         anonymous: `Ẩn danh (${c.anonymous ?? 0})`,
         disabled: `Bị khóa (${c.disabled ?? 0})`,
       };
       document.querySelectorAll('#userFilterBtns button').forEach(btn => {
         if (btnLabels[btn.dataset.filter]) btn.textContent = btnLabels[btn.dataset.filter];
       });
-      $('usersSummary').textContent = `Hiển thị ${(data.users || []).length} / ${data.filtered ?? 0} tài khoản phù hợp (sắp xếp theo đăng nhập gần nhất).`;
+      usersPage = data.page || 1;
+      usersTotalPages = data.totalPages || 1;
+      const shown = (data.users || []).length;
+      const totalFiltered = data.filtered ?? shown;
+      const startNum = totalFiltered > 0 ? (usersPage - 1) * (data.pageSize || usersPageSize) + 1 : 0;
+      const endNum = totalFiltered > 0 ? startNum + shown - 1 : 0;
+      $('usersSummary').textContent = totalFiltered > 0
+        ? `Hiển thị ${startNum}–${endNum} / ${totalFiltered} tài khoản phù hợp (tổng hệ thống: ${data.total ?? totalFiltered}).`
+        : 'Không có tài khoản nào khớp bộ lọc.';
+      $('usersPagerInfo').textContent = `Trang ${usersPage} / ${usersTotalPages}`;
+      $('usersFirstBtn').disabled = usersPage <= 1;
+      $('usersPrevBtn').disabled = usersPage <= 1;
+      $('usersNextBtn').disabled = usersPage >= usersTotalPages;
+      $('usersLastBtn').disabled = usersPage >= usersTotalPages;
 
       const rows = (data.users || []).map(u => {
         const who = el('div');
@@ -451,7 +538,37 @@
         });
         return [who, tags, st, date(u.lastSignInAt), date(u.createdAt), btn];
       });
-      $('usersTable').replaceChildren(table(['Tài khoản','Loại / Quyền','Trạng thái','Đăng nhập gần nhất','Ngày tạo','Thao tác'], rows));
+      const headers = [
+        sortableHeader('Tài khoản', 'email'),
+        'Loại / Quyền',
+        sortableHeader('Trạng thái', 'status'),
+        sortableHeader('Đăng nhập gần nhất', 'lastSignIn'),
+        sortableHeader('Ngày tạo', 'created'),
+        'Thao tác',
+      ];
+      if (!rows.length) {
+        $('usersTable').replaceChildren(el('p', 'Chưa có dữ liệu.', 'empty'));
+      } else {
+        const tbl = el('table'); const head = el('thead'); const trh = el('tr');
+        headers.forEach(header => {
+          const th = el('th');
+          th.append(header instanceof Node ? header : document.createTextNode(header));
+          trh.append(th);
+        });
+        head.append(trh); tbl.append(head);
+        const body = el('tbody');
+        rows.forEach(cells => {
+          const tr = el('tr');
+          cells.forEach(cell => {
+            const td = el('td');
+            td.append(cell instanceof Node ? cell : document.createTextNode(value(cell)));
+            tr.append(td);
+          });
+          body.append(tr);
+        });
+        tbl.append(body);
+        $('usersTable').replaceChildren(tbl);
+      }
     }
 
     async function loadPurchases() {
@@ -532,9 +649,25 @@
           body: JSON.stringify({ disabled: nextDisabled }),
         });
         status('customerStatus', `Đã ${nextDisabled ? 'khóa' : 'mở lại'} tài khoản.`, 'ok');
-        await Promise.all([lookupCustomer(lastCustomerQuery || account.uid), loadMetrics(), loadAuditLogs()]);
+        await Promise.all([lookupCustomer(lastCustomerQuery || account.uid), loadUsers(usersFilter, usersQuery, usersPage), loadMetrics(), loadAuditLogs()]);
       } catch (err) {
         status('customerStatus', `Không thể cập nhật: ${err.code || err.message}`, 'error');
+      }
+    }
+
+    async function deleteCustomerAccount(account) {
+      const label = account.email || account.uid;
+      if (!window.confirm(`⚠️ XÓA VĨNH VIỄN tài khoản ${label}?\n\nTài khoản Firebase Auth, hồ sơ Tử Vi/Phong Thủy và gói đang gắn với tài khoản này sẽ bị xóa và KHÔNG thể khôi phục (lịch sử giao dịch vẫn giữ để đối soát).`)) return;
+      status('customerStatus', 'Đang xóa vĩnh viễn tài khoản…');
+      try {
+        await api(`/api/admin/customer/${encodeURIComponent(account.uid)}`, { method: 'DELETE' });
+        $('customer').classList.remove('show');
+        $('customerQuery').value = '';
+        lastCustomerQuery = '';
+        status('customerStatus', `✅ Đã xóa vĩnh viễn tài khoản ${label}.`, 'ok');
+        await Promise.all([loadUsers(usersFilter, usersQuery, usersPage), loadMetrics(), loadAuditLogs()]);
+      } catch (err) {
+        status('customerStatus', `Không thể xóa tài khoản: ${err.code || err.message}`, 'error');
       }
     }
 
@@ -545,10 +678,15 @@
         const box = el('div'); box.append(el('span',label), el('strong',value(text))); identity.append(box);
       });
       if (currentMe && currentMe.isSuperAdmin && a.uid !== currentMe.uid && !a.isSuperAdmin) {
-        const btn = el('button', a.disabled ? 'Mở lại tài khoản' : 'Vô hiệu hóa tài khoản', 'btn secondary sm');
-        btn.type = 'button';
-        btn.addEventListener('click', () => toggleCustomerDisabled(a));
-        identity.append(btn);
+        const actions = el('div', undefined, 'action-row');
+        const disableBtn = el('button', a.disabled ? 'Mở lại tài khoản' : 'Vô hiệu hóa tài khoản', 'btn secondary sm');
+        disableBtn.type = 'button';
+        disableBtn.addEventListener('click', () => toggleCustomerDisabled(a));
+        const delBtn = el('button', '🗑 Xóa vĩnh viễn', 'btn danger sm');
+        delBtn.type = 'button';
+        delBtn.addEventListener('click', () => deleteCustomerAccount(a));
+        actions.append(disableBtn, delBtn);
+        identity.append(actions);
       }
       chips('profiles', data.profiles, p => p.displayName || p.fullName || p.name || `${p.gender || 'Hồ sơ'} · ${p.birthDate || p.birthday || p.id}`);
       chips('fengProfiles', data.fengShuiProfiles, p => p.displayName || p.name || p.address || p.type || p.id);
@@ -598,12 +736,29 @@
     $('userFilterBtns').addEventListener('click', event => {
       const btn = event.target.closest('button[data-filter]');
       if (!btn) return;
-      loadUsers(btn.dataset.filter, $('usersSearchInput').value.trim()).catch(err => console.error(err));
+      loadUsers(btn.dataset.filter, $('usersSearchInput').value.trim(), 1).catch(err => console.error(err));
     });
     $('usersFilterForm').addEventListener('submit', event => {
       event.preventDefault();
-      loadUsers(usersFilter, $('usersSearchInput').value.trim()).catch(err => console.error(err));
+      loadUsers(usersFilter, $('usersSearchInput').value.trim(), 1).catch(err => console.error(err));
     });
+    $('usersSortSelect').addEventListener('change', () => {
+      usersSort = $('usersSortSelect').value;
+      if (usersSort === 'email') { usersOrder = 'asc'; $('usersOrderSelect').value = 'asc'; }
+      loadUsers(usersFilter, $('usersSearchInput').value.trim(), 1).catch(err => console.error(err));
+    });
+    $('usersOrderSelect').addEventListener('change', () => {
+      usersOrder = $('usersOrderSelect').value;
+      loadUsers(usersFilter, $('usersSearchInput').value.trim(), 1).catch(err => console.error(err));
+    });
+    $('usersPageSizeSelect').addEventListener('change', () => {
+      usersPageSize = Number($('usersPageSizeSelect').value) || 25;
+      loadUsers(usersFilter, $('usersSearchInput').value.trim(), 1).catch(err => console.error(err));
+    });
+    $('usersFirstBtn').addEventListener('click', () => loadUsers(usersFilter, usersQuery, 1).catch(err => console.error(err)));
+    $('usersPrevBtn').addEventListener('click', () => loadUsers(usersFilter, usersQuery, Math.max(1, usersPage - 1)).catch(err => console.error(err)));
+    $('usersNextBtn').addEventListener('click', () => loadUsers(usersFilter, usersQuery, Math.min(usersTotalPages, usersPage + 1)).catch(err => console.error(err)));
+    $('usersLastBtn').addEventListener('click', () => loadUsers(usersFilter, usersQuery, usersTotalPages).catch(err => console.error(err)));
     $('customerForm').addEventListener('submit', async event => {
       event.preventDefault(); const query = $('customerQuery').value.trim(); const button = event.currentTarget.querySelector('button'); button.disabled = true; $('customer').classList.remove('show'); status('customerStatus','Đang tìm…');
       try { await lookupCustomer(query); status('customerStatus','Đã tìm thấy tài khoản.','ok'); }
