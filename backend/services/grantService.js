@@ -33,7 +33,8 @@ function resolveScopeId(grant, context) {
  * @param {object}   context        - Scope resolution context, e.g. { profileId, uid }
  * @param {Date}     now
  */
-function writeGrants(tx, db, uid, purchaseId, source, grantsSnapshot, context, now) {
+function writeGrants(tx, db, uid, purchaseId, source, grantsSnapshot, context, now, opts = {}) {
+  const expiresAt = opts.expiresAt ?? null;
   for (let grantIndex = 0; grantIndex < grantsSnapshot.length; grantIndex++) {
     const grant   = grantsSnapshot[grantIndex];
     const scopeId = resolveScopeId(grant, context);
@@ -50,7 +51,7 @@ function writeGrants(tx, db, uid, purchaseId, source, grantsSnapshot, context, n
       revokedReason: null,
       grantedAt:     now,
       validFrom:     null,
-      expiresAt:     null,
+      expiresAt,
     });
   }
 }

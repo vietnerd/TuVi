@@ -21,8 +21,55 @@ const {
 const TUVI_SUBSCRIPTION_KEY = 'tuvi_answers';
 const PROFILE_SUBSCRIPTION_KEY = 'tuvi';
 
-async function grantProfileFromSubscription(db, uid, profileId, consumeProfileQuota) {
-  const existing = await checkEntitlement(db, uid, 'tuvi.questions.full', 'profile', profileId);
+function toMs(val) {
+  if (val == null) return null;
+  if (typeof val.toMillis === 'function') return val.toMillis();
+  if (val instanceof Date) return val.getTime();
+  return Number(val);
+}
+
+// Evaluates profile-scoped `tuvi.questions.full` entitlements while ensuring
+// that subscription-derived grants (source === 'subscription') never outlive
+// an expired subscription — even for legacy docs written with expiresAt: null.
+// Permanent one-time purchases (stripe/zalopay/bank_qr) and promotions remain
+// permanently valid as designed.
+async function checkActiveProfileEntitlement(db, uid, profileId, { hasActiveSubscription = false } = {}) {
+  const snapshot = await db
+    .collection(`users/${uid}/entitlements`)
+    .where('capability', '==', 'tuvi.questions.full')
+    .where('scopeType', '==', 'profile')
+    .where('scopeId', '==', profileId)
+    .where('status', '==', 'active')
+    .get();
+
+  const now = Date.now();
+  let seenExpired = false;
+  let seenNotYetValid = false;
+
+  for (const doc of snapshot.docs) {
+    const e = doc.data();
+    if (e.status !== 'active') continue;
+
+    const validFromMs = toMs(e.validFrom);
+    const expiresAtMs = toMs(e.expiresAt);
+
+    if (validFromMs !== null && validFromMs > now) { seenNotYetValid = true; continue; }
+    if (expiresAtMs !== null && expiresAtMs <= now) { seenExpired = true; continue; }
+    if (e.source === 'subscription' && expiresAtMs === null && !hasActiveSubscription) {
+      seenExpired = true;
+      continue;
+    }
+
+    return { granted: true };
+  }
+
+  if (seenExpired) return { granted: false, reason: 'EXPIRED' };
+  if (seenNotYetValid) return { granted: false, reason: 'NOT_YET_VALID' };
+  return { granted: false, reason: 'NOT_FOUND' };
+}
+
+async function grantProfileFromSubscription(db, uid, profileId, consumeProfileQuota, expiresAt = null) {
+  const existing = await checkActiveProfileEntitlement(db, uid, profileId, { hasActiveSubscription: true });
   if (existing.granted) return { granted:true, alreadyGranted:true };
   if (consumeProfileQuota) {
     const quota = await consumeQuota(db, uid, PROFILE_SUBSCRIPTION_KEY);
@@ -31,7 +78,7 @@ async function grantProfileFromSubscription(db, uid, profileId, consumeProfileQu
   try {
     // Recheck after quota claim to avoid writing duplicate grants when two
     // question taps race. A duplicate quota unit is returned immediately.
-    const raced = await checkEntitlement(db, uid, 'tuvi.questions.full', 'profile', profileId);
+    const raced = await checkActiveProfileEntitlement(db, uid, profileId, { hasActiveSubscription: true });
     if (raced.granted) {
       if (consumeProfileQuota) await releaseQuota(db, uid, PROFILE_SUBSCRIPTION_KEY).catch(() => {});
       return { granted:true, alreadyGranted:true };
@@ -40,7 +87,7 @@ async function grantProfileFromSubscription(db, uid, profileId, consumeProfileQu
     await db.runTransaction(async tx => {
       writeGrants(tx, db, uid, `bundle-profile-${profileId}`, 'subscription',
         [{ capability:'tuvi.questions.full', scopeType:'profile', scopeParam:'profileId' }],
-        { profileId, uid }, now);
+        { profileId, uid }, now, { expiresAt });
     });
     return { granted:true, alreadyGranted:false };
   } catch (error) {
@@ -102,21 +149,26 @@ function makeRouter({ db, firebaseAuth, callDeepSeekForQuestion, callDeepSeekFor
       // subscription with its monthly answer quota not yet fully spent.
       // Quota is not consumed here — only at step 7, when a genuinely NEW
       // answer is about to be claimed (cache hits below cost nothing).
-      let ent = await checkEntitlement(db, uid, 'tuvi.questions.full', 'profile', profileId);
+      const [profileSub, legacySub] = await Promise.all([
+        getSubscription(db, uid, PROFILE_SUBSCRIPTION_KEY),
+        getSubscription(db, uid, TUVI_SUBSCRIPTION_KEY),
+      ]);
+      const hasActiveSubscription = Boolean(profileSub.isActive || legacySub.isActive);
+      let ent = await checkActiveProfileEntitlement(db, uid, profileId, { hasActiveSubscription });
       let usingSubscriptionQuota = false;
       if (!ent.granted) {
-        const profileSub = callDeepSeekForReadingBundle
-          ? await getSubscription(db, uid, PROFILE_SUBSCRIPTION_KEY)
-          : { isActive:false };
-        const legacySub = await getSubscription(db, uid, TUVI_SUBSCRIPTION_KEY);
         if (profileSub.isActive && callDeepSeekForReadingBundle) {
-          const grant = await grantProfileFromSubscription(db, uid, profileId, true);
+          const grant = await grantProfileFromSubscription(
+            db, uid, profileId, true, profileSub.data?.currentPeriodEnd || null,
+          );
           if (!grant.granted) return res.status(403).json({ error:grant.reason === 'QUOTA_EXCEEDED' ? 'QUOTA_EXCEEDED' : 'ENTITLEMENT_REQUIRED' });
           ent = { granted:true };
         } else if (legacySub.isActive && callDeepSeekForReadingBundle) {
           // Existing subscribers bought the previous 10-answer wording. Give
           // the current profile its complete bundle during the transition.
-          await grantProfileFromSubscription(db, uid, profileId, false);
+          await grantProfileFromSubscription(
+            db, uid, profileId, false, legacySub.data?.currentPeriodEnd || null,
+          );
           ent = { granted:true };
         } else if (!legacySub.isActive) {
           const codeMap = {
@@ -252,8 +304,16 @@ function makeRouter({ db, firebaseAuth, callDeepSeekForQuestion, callDeepSeekFor
     try {
       const owns = await checkOwnership(uid, profileId);
       if (!owns) return res.status(404).json({ error:'PROFILE_NOT_FOUND' });
-      const ent = await checkEntitlement(db, uid, 'tuvi.questions.full', 'profile', profileId);
-      if (!ent.granted) return res.status(403).json({ error:'ENTITLEMENT_REQUIRED' });
+      const [profileSub, legacySub] = await Promise.all([
+        getSubscription(db, uid, PROFILE_SUBSCRIPTION_KEY),
+        getSubscription(db, uid, TUVI_SUBSCRIPTION_KEY),
+      ]);
+      const ent = await checkActiveProfileEntitlement(db, uid, profileId, {
+        hasActiveSubscription: Boolean(profileSub.isActive || legacySub.isActive),
+      });
+      if (!ent.granted) {
+        return res.status(403).json({ error: ent.reason === 'EXPIRED' ? 'ENTITLEMENT_EXPIRED' : 'ENTITLEMENT_REQUIRED' });
+      }
       const snap = await db.collection('users').doc(uid).collection('profiles').doc(profileId).get();
       const bundle = snap.data()?.readingBundle;
       if (bundle?.status !== 'done' || !bundle.answers) return res.status(409).json({ error:'BUNDLE_NOT_READY' });

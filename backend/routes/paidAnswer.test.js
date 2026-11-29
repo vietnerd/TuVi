@@ -633,3 +633,29 @@ test('exhausted: slot failed at MAX_ATTEMPTS → 409 AI_RETRY_EXHAUSTED', async 
   assert.equal(aiCalled, false, 'AI must not be called when exhausted');
   await close();
 });
+
+test('legacy subscription-derived entitlement (expiresAt: null) is rejected once subscription expires', async () => {
+  const db = makeMemoryDb();
+  seedBase(db);
+  // Subscription expired in the past
+  db._store.set(`users/${UID}/subscriptions/tuvi`, {
+    status: 'active', periodNumber: 1, usageThisPeriod: 1, quotaLimit: 10,
+    currentPeriodStart: new Date(Date.now() - 60 * 86400 * 1000),
+    currentPeriodEnd: new Date(Date.now() - 10 * 86400 * 1000),
+  });
+  // Legacy subscription grant written with expiresAt: null
+  seedEntitlement(db, { source: 'subscription', purchaseId: `bundle-profile-${PID}`, expiresAt: null });
+
+  let aiCalled = false;
+  const { req, close } = await startServer(makeTestApp(db, async () => { aiCalled = true; return 'secret'; }));
+
+  const qRes = await req('POST', ROUTE, { qId: QID });
+  assert.equal(qRes.status, 403);
+  assert.equal(qRes.body.error, 'ENTITLEMENT_EXPIRED');
+  assert.equal(aiCalled, false);
+
+  const bRes = await req('GET', `/api/profiles/${PID}/reading-bundle`);
+  assert.equal(bRes.status, 403);
+  assert.equal(bRes.body.error, 'ENTITLEMENT_EXPIRED');
+  await close();
+});
