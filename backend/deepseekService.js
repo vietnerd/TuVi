@@ -460,6 +460,23 @@ async function callDeepSeekForQuestion(question, profileData, lang = 'vi') {
   return response.data.choices[0].message.content;
 }
 
+function parseJsonObject(raw) {
+  const text = String(raw || '').trim();
+  if (!text) throw new Error('EMPTY_JSON_RESPONSE');
+  // Strip accidental markdown fences (```json ... ```)
+  const unfenced = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  try {
+    return JSON.parse(unfenced);
+  } catch (err) {
+    const start = unfenced.indexOf('{');
+    const end = unfenced.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      return JSON.parse(unfenced.slice(start, end + 1));
+    }
+    throw err;
+  }
+}
+
 async function callDeepSeekForPreviews(profileData, lang = 'vi') {
   const s = profileData?.ziweiData?.summary || {};
   const palaces = profileData?.ziweiData?.rawAstrolabe?.palaces || [];
@@ -481,7 +498,7 @@ ${visionSummaryBlock(profileData)}`;
       // Eight 70-100 word Vietnamese previews plus JSON framing regularly
       // exceed 1,800 model tokens. q_action is the final key, so truncation
       // consistently made the last reading fail validation first.
-      model:'deepseek-v4-pro', response_format:{ type:'json_object' }, temperature:0.55, max_tokens:3200,
+      model:'deepseek-v4-pro', response_format:{ type:'json_object' }, temperature:0.55, max_tokens:4500,
       messages:[
         { role:'system', content:'Bạn là chuyên gia Tử Vi Đẩu Số. Chỉ trả về một JSON object hợp lệ, không markdown. Không bịa thêm sao ngoài dữ liệu.' },
         { role:'user', content:`Dựa riêng trên lá số thật dưới đây, viết 8 đoạn preview luận giải cá nhân. Mỗi đoạn 70–100 từ, phải nêu nhận định rõ ràng chứ không mô tả rằng "bản đầy đủ sẽ phân tích". JSON phải có đúng các key: ${ids.join(', ')}. Chủ đề lần lượt là tổng quan, sự nghiệp, tài lộc, tình duyên, vận 12 tháng, phát triển bản thân, quan hệ, hành động ưu tiên.\n\n${context}${langInstruction(lang)}` },
@@ -489,7 +506,7 @@ ${visionSummaryBlock(profileData)}`;
     },
     { headers:{ Authorization:`Bearer ${process.env.DEEPSEEK_API_KEY}`, 'Content-Type':'application/json' }, timeout:60000 }
   );
-  const parsed = JSON.parse(response.data.choices[0].message.content);
+  const parsed = parseJsonObject(response.data.choices[0].message.content);
   for (const id of ids) if (typeof parsed[id] !== 'string' || !parsed[id].trim()) throw new Error('INVALID_PREVIEW_RESPONSE');
   return Object.fromEntries(ids.map(id => [id, parsed[id].trim()]));
 }
@@ -594,26 +611,53 @@ Trả về JSON với đúng các field sau (tất cả bằng tiếng Việt, m
     };
   }
 
-  const response = await axios.post(
-    `${process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com'}/chat/completions`,
-    {
-      model: 'deepseek-v4-pro',
-      messages: [
-        { role: 'system', content: systemPrompt },
-        { role: 'user', content: userPrompt },
-      ],
-      temperature: 0.7,
-      max_tokens: 2200,
-      response_format: { type: 'json_object' },
-    },
-    {
-      headers: { Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`, 'Content-Type': 'application/json' },
-      timeout: 45000,
-    }
-  );
+  const baseUrl = process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com';
+  const requiredFields = ['tongQuan', 'haoDong', 'suNghiep', 'tinhDuyen', 'suKhoe', 'loiKhuyen'];
+  const modelsToTry = [
+    process.env.DEEPSEEK_ICHING_MODEL || 'deepseek-v4-pro',
+    process.env.DEEPSEEK_MODEL || 'deepseek-v4-flash',
+  ];
 
-  const raw = response.data.choices[0].message.content;
-  return JSON.parse(raw);
+  let lastErr;
+  for (let attempt = 0; attempt < modelsToTry.length; attempt++) {
+    const model = modelsToTry[attempt];
+    try {
+      const response = await axios.post(
+        `${baseUrl}/chat/completions`,
+        {
+          model,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt },
+          ],
+          temperature: 0.7,
+          // Six 80-150 word Vietnamese sections + JSON keys regularly exceed
+          // 2,200 tokens and previously truncated mid-JSON.
+          max_tokens: 4500,
+          response_format: { type: 'json_object' },
+        },
+        {
+          headers: { Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`, 'Content-Type': 'application/json' },
+          timeout: 60000,
+        }
+      );
+
+      const raw = response.data?.choices?.[0]?.message?.content;
+      const parsed = parseJsonObject(raw);
+      for (const field of requiredFields) {
+        if (typeof parsed[field] !== 'string' || !parsed[field].trim()) {
+          throw new Error(`MISSING_ICHING_FIELD_${field}`);
+        }
+      }
+      return Object.fromEntries(requiredFields.map(f => [f, parsed[f].trim()]));
+    } catch (err) {
+      lastErr = err;
+      if (attempt < modelsToTry.length - 1) {
+        console.warn(`[deepseek/iching] attempt ${attempt + 1} (${model}) failed: ${err.message}; retrying with ${modelsToTry[attempt + 1]}`);
+      }
+    }
+  }
+  throw lastErr;
 }
 
 module.exports = { callDeepSeekAPI, callDeepSeekForCompatibility, callDeepSeekForQuestion, callDeepSeekForPreviews, callDeepSeekForReadingBundle, callDeepSeekForIChing };

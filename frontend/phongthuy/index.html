@@ -138,7 +138,7 @@
     <button onclick="goToStep('map')" class="btn-gold text-base px-10 py-4 text-lg">
       🗺 Bắt Đầu Phân Tích Đất
     </button>
-    <p class="mono text-xs mt-3" style="color:var(--text-dim)">Xem điểm số ngay · Báo cáo đầy đủ [giá sẽ công bố]</p>
+    <p class="mono text-xs mt-3" style="color:var(--text-dim)">Xem điểm số ngay · Báo cáo chi tiết nằm trong gói tháng $9.99</p>
   </section>
 
   <!-- Why it matters -->
@@ -874,43 +874,76 @@ async function loadLandProfile(profileId) {
   if (!profileId) return;
   try {
     const user = await ensureSession();
-    const response = await fetch(`/api/users/${user.uid}/feng-shui-profiles/${encodeURIComponent(profileId)}`, { credentials:'include' });
-    const json = await response.json();
-    if (!response.ok || json.profile?.kind !== 'land') return;
+    const response = await fetch(`/api/users/${encodeURIComponent(user.uid)}/feng-shui-profiles/${encodeURIComponent(profileId)}`, { credentials:'include' });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok || !json.profile) {
+      alert('Không tải được hồ sơ Phong Thủy đã lưu. Hãy đảm bảo bạn đã đăng nhập đúng tài khoản.');
+      return;
+    }
+    if (json.profile.kind === 'house') {
+      window.location.assign(`/phongthuynha/?profile=${encodeURIComponent(profileId)}`);
+      return;
+    }
     restoringFengShuiProfile = true;
     activeFengShuiProfileId = profileId;
     Object.assign(appData, json.profile.input?.appData || {});
     geometryResult = json.profile.result?.geometryResult || null;
     fullReading = json.profile.result?.fullReading || null;
-    document.getElementById('owner-year').value = json.profile.input?.ownerYear || '';
-    document.getElementById('owner-gender').value = json.profile.input?.ownerGender || 'male';
+    const yearEl = document.getElementById('owner-year');
+    const genderEl = document.getElementById('owner-gender');
+    if (yearEl) yearEl.value = json.profile.input?.ownerYear || '';
+    if (genderEl) genderEl.value = json.profile.input?.ownerGender || 'male';
+    const select = document.getElementById('land-profile-select');
+    if (select) select.value = `land:${profileId}`;
     if (geometryResult && fullReading) { renderReading(); goToStep('reading'); }
     else if (geometryResult) { renderResults(); goToStep('results'); }
+    else { alert('Hồ sơ Phong Thủy Đất này chưa có dữ liệu kết quả.'); }
     history.replaceState({}, '', `/phongthuy/?profile=${encodeURIComponent(profileId)}`);
+  } catch (err) {
+    alert('Không mở được hồ sơ đã lưu: ' + (err?.message || 'Lỗi kết nối'));
   } finally { restoringFengShuiProfile = false; }
+}
+
+function handleLandProfileSelect(val) {
+  if (!val) { window.location.assign('/phongthuy/'); return; }
+  const idx = val.indexOf(':');
+  const kind = idx > 0 ? val.slice(0, idx) : 'land';
+  const id = idx > 0 ? val.slice(idx + 1) : val;
+  if (kind === 'house') {
+    window.location.assign(`/phongthuynha/?profile=${encodeURIComponent(id)}`);
+    return;
+  }
+  loadLandProfile(id);
 }
 
 async function loadLandProfileList() {
   const select = document.getElementById('land-profile-select');
+  const bar = document.getElementById('land-profile-bar');
   if (!select) return;
   try {
     const user = await ensureSession();
-    const response = await fetch(`/api/users/${user.uid}/feng-shui-profiles`, { credentials:'include' });
-    const json = await response.json();
-    const profiles = (json.profiles || []).filter(profile => profile.kind === 'land');
+    const response = await fetch(`/api/users/${encodeURIComponent(user.uid)}/feng-shui-profiles`, { credentials:'include' });
+    const json = await response.json().catch(() => ({}));
+    const profiles = Array.isArray(json.profiles) ? json.profiles : [];
     select.replaceChildren(new Option('＋ Hồ sơ Phong Thủy Đất mới', ''));
-    profiles.forEach(profile => select.add(new Option(profile.displayName, profile.profileId)));
-    select.value = activeFengShuiProfileId || '';
+    profiles.forEach(profile => {
+      const prefix = profile.kind === 'house' ? '🏠 ' : '🏔 ';
+      select.add(new Option(prefix + (profile.displayName || (profile.kind === 'house' ? 'Phong Thủy Nhà' : 'Phong Thủy Đất')), `${profile.kind || 'land'}:${profile.profileId}`));
+    });
+    if (bar) bar.style.display = profiles.length ? 'block' : 'none';
+    select.value = activeFengShuiProfileId ? `land:${activeFengShuiProfileId}` : '';
   } catch (_) {}
 }
 
 async function initializeLandProfiles() {
-  const host = document.querySelector('#screen-hero .max-w-2xl, #screen-hero .max-w-xl, #screen-hero > div');
-  if (host && !document.getElementById('land-profile-select')) {
-    const bar = document.createElement('div');
-    bar.className = 'card mb-5';
-    bar.innerHTML = '<label class="text-sm font-bold mb-2 block" style="color:var(--gold)">Hồ Sơ Phong Thủy</label><select id="land-profile-select" class="w-full px-3 py-3 rounded-xl" style="background:#efe2c4;border:1px solid var(--border);color:#41301f" onchange="this.value ? loadLandProfile(this.value) : location.assign(\'/phongthuy/\')"><option value="">＋ Hồ sơ Phong Thủy Đất mới</option></select>';
-    host.insertBefore(bar, host.firstChild);
+  const nav = document.querySelector('nav');
+  if (nav && !document.getElementById('land-profile-select')) {
+    const wrap = document.createElement('div');
+    wrap.id = 'land-profile-bar';
+    wrap.className = 'max-w-2xl mx-auto px-4 pt-3';
+    wrap.style.display = 'none';
+    wrap.innerHTML = '<div class="step-card" style="padding:12px 14px"><label class="text-xs font-bold mb-1.5 block" style="color:var(--gold)">📂 Hồ Sơ Phong Thủy Đã Lưu</label><select id="land-profile-select" class="w-full px-3 py-2.5 rounded-xl text-sm" style="background:#efe2c4;border:1px solid var(--border);color:#41301f" onchange="handleLandProfileSelect(this.value)"><option value="">＋ Hồ sơ Phong Thủy Đất mới</option></select></div>';
+    nav.insertAdjacentElement('afterend', wrap);
   }
   await loadLandProfileList();
   const requested = new URLSearchParams(location.search).get('profile');
@@ -1398,12 +1431,18 @@ function accountRecoveryUrl() {
   return '/app/?account=1&returnTo=' + encodeURIComponent(location.pathname + '?resume=account');
 }
 
+function isTrustedIdentity(user) {
+  if (!user || user.isAnonymous) return false;
+  const providers = (user.providerData || []).map(p => p.providerId);
+  return Boolean(user.emailVerified) || providers.includes('google.com') || providers.includes('facebook.com');
+}
+
 async function requireVerifiedAccount(messageEl) {
   const user = await ensureSession();
   await user.reload();
   const current = firebase.auth().currentUser;
-  if (!current || current.isAnonymous || !current.emailVerified) {
-    if (messageEl) messageEl.textContent = 'Vui lòng đăng nhập tài khoản đã xác thực để thanh toán hoặc dùng mã ưu đãi.';
+  if (!isTrustedIdentity(current)) {
+    if (messageEl) messageEl.textContent = 'Vui lòng đăng nhập Google hoặc Facebook để thanh toán hoặc dùng mã ưu đãi.';
     window.location.assign(accountRecoveryUrl());
     return null;
   }
@@ -1444,14 +1483,15 @@ async function updateQuotaAccountStatus() {
     const current = firebase.auth().currentUser;
     const response = await fetch('/api/subscriptions/phongthuy/status', { credentials:'include' });
     const subscription = response.ok ? await response.json() : null;
-    const verified = current && !current.isAnonymous && current.emailVerified;
+    const verified = isTrustedIdentity(current);
+    const identityLabel = current?.email || current?.displayName || 'Tài khoản';
     accountLink.style.display = verified ? 'none' : 'block';
     if (!verified) {
-      statusEl.textContent = 'Bạn chưa đăng nhập tài khoản đã xác thực. Đăng nhập để khôi phục gói đã mua.';
+      statusEl.textContent = 'Bạn chưa đăng nhập tài khoản. Đăng nhập bằng Google hoặc Facebook để khôi phục gói đã mua.';
     } else if (subscription?.isActive) {
-      statusEl.textContent = `Đã đăng nhập: ${current.email}. Còn ${Math.max(0, subscription.quotaLimit - subscription.usageThisPeriod)}/${subscription.quotaLimit} lượt Phong Thủy tháng này.`;
+      statusEl.textContent = `Đã đăng nhập: ${identityLabel}. Còn ${Math.max(0, subscription.quotaLimit - subscription.usageThisPeriod)}/${subscription.quotaLimit} lượt Phong Thủy tháng này.`;
     } else {
-      statusEl.textContent = `Đã đăng nhập: ${current.email}. Tài khoản chưa có gói Phong Thủy đang hoạt động.`;
+      statusEl.textContent = `Đã đăng nhập: ${identityLabel}. Tài khoản chưa có gói Phong Thủy đang hoạt động.`;
     }
   } catch (error) {
     accountLink.style.display = 'block';
@@ -1592,15 +1632,16 @@ async function generateFullReading() {
 function renderReading() {
   if (!fullReading || !geometryResult) return;
   const d = geometryResult;
+  const headingNum = Number(appData.heading || 0);
 
   // Score strip
   document.getElementById('reading-score-strip').innerHTML = `
     <div class="text-3xl font-bold mono" style="color:${d.gradeColor}">${d.score}</div>
     <div><div class="font-bold" style="color:${d.gradeColor}">${d.grade} — ${d.gradeLabel}</div>
-    <div class="mono text-xs mt-1" style="color:#6b5a3f">${appData.heading.toFixed(1)}° · ${d.directionName}</div></div>`;
+    <div class="mono text-xs mt-1" style="color:#6b5a3f">${headingNum.toFixed(1)}° · ${d.directionName || ''}</div></div>`;
 
   // Parse markdown
-  const content = fullReading.fullAnalysis || fullReading;
+  const content = typeof fullReading === 'string' ? fullReading : (fullReading.fullAnalysis || '');
   document.getElementById('reading-content').innerHTML = renderSafeMarkdown(content);
   saveLandProfile();
 }

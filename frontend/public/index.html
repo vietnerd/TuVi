@@ -2029,8 +2029,10 @@
       setBusy(true); setMsg("");
       try {
         const cred = firebase.auth.EmailAuthProvider.credential(trimmedEmail, password);
+        const currentUser = firebase.auth().currentUser;
         try {
-          await firebase.auth().currentUser.linkWithCredential(cred);
+          if (currentUser) await currentUser.linkWithCredential(cred);
+          else await firebase.auth().signInWithEmailAndPassword(trimmedEmail, password);
         } catch (linkErr) {
           // Same person, different browser/session — recover their existing
           // account instead of failing outright. This switches to that
@@ -2132,6 +2134,12 @@
   // Opening a second popup from that async catch is no longer a direct user
   // gesture, so browsers may close/block it and Firebase reports the misleading
   // popup-closed-by-user error. Reuse the first popup's credential instead.
+  function isVerifiedFirebaseUser(user) {
+    if (!user || user.isAnonymous) return false;
+    const providers = (user.providerData || []).map(p => p.providerId);
+    return Boolean(user.emailVerified) || providers.includes("google.com") || providers.includes("facebook.com");
+  }
+
   async function signInOrLinkGoogle(auth) {
     const provider = new firebase.auth.GoogleAuthProvider();
     // Signing out of Firebase does not sign the browser out of Google itself.
@@ -2150,107 +2158,67 @@
     return auth.currentUser;
   }
 
+  async function signInOrLinkFacebook(auth) {
+    const provider = new firebase.auth.FacebookAuthProvider();
+    provider.addScope("email");
+    provider.setCustomParameters({ display: "popup" });
+    try {
+      if (auth.currentUser?.isAnonymous) await auth.currentUser.linkWithPopup(provider);
+      else await auth.signInWithPopup(provider);
+    } catch (err) {
+      if (err.code !== "auth/credential-already-in-use" && err.code !== "auth/email-already-in-use") throw err;
+      const credential = firebase.auth.FacebookAuthProvider.credentialFromError(err);
+      if (!credential) throw err;
+      await auth.signInWithCredential(credential);
+    }
+    return auth.currentUser;
+  }
+
   // Gate before the ONE free answer is generated: requires a verified
-  // Google identity (not just the anonymous session every visitor already
-  // has), so an incognito window can't mint an unlimited supply of free
-  // reads. Framed as unlocking the result, not as a login wall — reframing
-  // alone measurably reduces drop-off for an identical requirement.
+  // Google or Facebook identity (not anonymous, not unverified email+password),
+  // so visitors cannot abuse free readings with throwaway accounts.
   function FreeAnswerLoginGate({ open, onClose, onVerified }) {
-    const [busy, setBusy] = useS(false);
+    const [busy, setBusy] = useS("");
     const [msg, setMsg] = useS("");
-    const [showEmailForm, setShowEmailForm] = useS(false);
-    const [awaitingLinkClick, setAwaitingLinkClick] = useS(false);
-    const [fullName, setFullName] = useS("");
-    const [email, setEmail] = useS("");
-    const [password, setPassword] = useS("");
 
     if (!open) return null;
 
     function mapErr(err) {
       const map = {
-        "auth/popup-closed-by-user": "Bạn đã đóng cửa sổ Google trước khi đăng nhập xong.",
-        "auth/popup-blocked": "Trình duyệt đã chặn cửa sổ Google. Hãy cho phép popup rồi thử lại.",
+        "auth/popup-closed-by-user": "Bạn đã đóng cửa sổ đăng nhập trước khi hoàn tất.",
+        "auth/popup-blocked": "Trình duyệt đã chặn cửa sổ đăng nhập. Hãy cho phép popup rồi thử lại.",
         "auth/cancelled-popup-request": "Một cửa sổ đăng nhập khác đang mở. Hãy hoàn tất cửa sổ đó trước.",
-        "auth/operation-not-allowed": "Phương thức đăng nhập này chưa được bật cho ứng dụng này. Vui lòng liên hệ hỗ trợ.",
+        "auth/account-exists-with-different-credential": "Email này đã đăng ký bằng phương thức khác (Google hoặc Facebook). Vui lòng chọn đúng phương thức đã dùng trước đó.",
+        "auth/operation-not-allowed": "Phương thức đăng nhập này chưa được bật trong Firebase Console. Vui lòng dùng phương thức còn lại.",
         "auth/unauthorized-domain": "Tên miền này chưa được Firebase cho phép đăng nhập. Vui lòng liên hệ hỗ trợ.",
         "auth/network-request-failed": "Không thể kết nối. Hãy kiểm tra mạng rồi thử lại.",
-        "auth/weak-password": "Mật khẩu quá ngắn — cần tối thiểu 6 ký tự.",
-        "auth/invalid-email": "Email không hợp lệ.",
-        "auth/wrong-password": "Sai mật khẩu cho email này.",
-        "auth/too-many-requests": "Thiết bị này tạm thời bị khóa do thử đăng nhập quá nhiều lần. Vui lòng thử lại sau ít phút, hoặc dùng email/mật khẩu bên dưới.",
-        "auth/missing-initial-state": "Trình duyệt (thường là Safari trên iPhone) đã chặn đăng nhập Google. Vui lòng dùng email/mật khẩu thay thế.",
-        "auth/web-storage-unsupported": "Trình duyệt này không hỗ trợ đăng nhập Google. Vui lòng dùng email/mật khẩu thay thế.",
+        "auth/too-many-requests": "Thiết bị tạm thời bị giới hạn do thử đăng nhập nhiều lần. Vui lòng thử lại sau ít phút.",
       };
-      return map[err.code] || err.message || "Không thể đăng nhập.";
-    }
-
-    async function requestVerification() {
-      let response = null;
-      try {
-        response = await fetch("/api/auth/send-verification", { method: "POST", credentials: "include" });
-      } catch (_) {}
-      if (!response?.ok && response?.status !== 429) {
-        const err = new Error("Không thể gửi email xác thực lúc này. Vui lòng thử lại sau.");
-        err.code = "email/send-failed";
-        throw err;
-      }
+      return map[err?.code] || err?.message || "Không thể đăng nhập.";
     }
 
     async function continueWithGoogle() {
-      setBusy(true); setMsg("");
+      setBusy("google"); setMsg("");
       try {
         const auth = firebase.auth();
         await signInOrLinkGoogle(auth);
-        await syncFederatedProfile(auth.currentUser);
+        await syncFederatedProfile(auth.currentUser, "google.com");
         await onVerified();
       } catch (err) {
         setMsg(mapErr(err));
-      } finally { setBusy(false); }
+      } finally { setBusy(""); }
     }
 
-    // Email/password path is slower than Google (Firebase only marks
-    // emailVerified=true after the user clicks the link in their inbox), so
-    // this can't call onVerified() immediately after registering — it must
-    // wait for checkEmailVerified() to confirm the link was clicked. The
-    // "Họ tên" field exists so paid receipts later have a name on them, not
-    // because the free answer itself needs one.
-    async function submitEmail(event) {
-      event.preventDefault();
-      if (!fullName.trim() || !email.trim() || password.length < 6) {
-        setMsg("Nhập họ tên, email và mật khẩu tối thiểu 6 ký tự.");
-        return;
-      }
-      setBusy(true); setMsg("");
+    async function continueWithFacebook() {
+      setBusy("facebook"); setMsg("");
       try {
         const auth = firebase.auth();
-        const credential = firebase.auth.EmailAuthProvider.credential(email.trim(), password);
-        const current = auth.currentUser;
-        if (!current) {
-          // After an explicit logout Firebase has no current user. Linking is
-          // impossible in that state; sign into the existing email account.
-          await auth.signInWithEmailAndPassword(email.trim(), password);
-        } else {
-          try {
-            await current.linkWithCredential(credential);
-          } catch (err) {
-            if (err.code === "auth/email-already-in-use" || err.code === "auth/credential-already-in-use") {
-              await auth.signInWithEmailAndPassword(email.trim(), password);
-            } else throw err;
-          }
-        }
-        if (!auth.currentUser.displayName && fullName.trim()) {
-          await auth.currentUser.updateProfile({ displayName: fullName.trim() });
-        }
-        if (auth.currentUser.emailVerified) {
-          await onVerified();
-          return;
-        }
-        await requestVerification();
-        setAwaitingLinkClick(true);
-        setMsg("Đã gửi email xác thực. Bấm liên kết; Tử Vi AI sẽ tự xác thực và đưa bạn trở lại ứng dụng.");
+        await signInOrLinkFacebook(auth);
+        await syncFederatedProfile(auth.currentUser, "facebook.com");
+        await onVerified();
       } catch (err) {
         setMsg(mapErr(err));
-      } finally { setBusy(false); }
+      } finally { setBusy(""); }
     }
 
     return (
@@ -2258,43 +2226,23 @@
                     display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
         <div className="card-cream auth-modal-card">
           <div style={{ fontFamily:"var(--font-display)", fontWeight:800, color:"var(--red)", fontSize:16, marginBottom:8 }}>
-            {awaitingLinkClick ? "Kiểm tra email của bạn" : "Đăng nhập để xem kết quả của bạn"}
+            Đăng nhập để xem kết quả của bạn
           </div>
-          {!awaitingLinkClick && (
-            <p className="note" style={{ margin:"0 0 14px", lineHeight:1.6 }}>
-              Mỗi người chỉ nhận 1 câu trả lời miễn phí — đăng nhập để mở khóa ngay.
-            </p>
-          )}
+          <p className="note" style={{ margin:"0 0 14px", lineHeight:1.6 }}>
+            Tài khoản free chỉ xem được duy nhất 1 phần trong 8 phần — đăng nhập bằng Google hoặc Facebook để mở khóa ngay.
+          </p>
           {msg && <p className="note" style={{ color:"var(--red)", margin:"0 0 10px" }}>{msg}</p>}
 
-          {awaitingLinkClick ? (
-            <div style={{ display:"grid", gap:10 }}>
-              <button className="btn btn-ghost" onClick={onClose} disabled={busy}>Để sau</button>
-            </div>
-          ) : !showEmailForm ? (
-            <div style={{ display:"grid", gap:10 }}>
-              <button className="btn btn-gold" onClick={continueWithGoogle} disabled={busy}>
-                {busy ? "Đang đăng nhập…" : "Tiếp tục với Google"}
-              </button>
-              <button className="btn btn-ghost btn-sm" onClick={() => { setShowEmailForm(true); setMsg(""); }} disabled={busy}>
-                Dùng email thay thế
-              </button>
-              <button className="btn btn-ghost" onClick={onClose} disabled={busy}>Để sau</button>
-            </div>
-          ) : (
-            <form onSubmit={submitEmail} style={{ display:"grid", gap:10 }}>
-              <input value={fullName} onChange={e => setFullName(e.target.value)} placeholder="Họ và tên"
-                style={{ background:"var(--paper)", border:"1px solid var(--gold-line)", borderRadius:8, padding:"10px 12px", fontFamily:"var(--font-ui)", color:"var(--ink)" }} />
-              <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Email"
-                style={{ background:"var(--paper)", border:"1px solid var(--gold-line)", borderRadius:8, padding:"10px 12px", fontFamily:"var(--font-ui)", color:"var(--ink)" }} />
-              <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Mật khẩu (tối thiểu 6 ký tự)"
-                style={{ background:"var(--paper)", border:"1px solid var(--gold-line)", borderRadius:8, padding:"10px 12px", fontFamily:"var(--font-ui)", color:"var(--ink)" }} />
-              <a href="/forgot-password/" style={{ fontSize:12, color:"var(--red)", textAlign:"right" }}>Quên mật khẩu?</a>
-              <button className="btn btn-gold" type="submit" disabled={busy}>{busy ? "Đang xử lý…" : "Tiếp tục bằng email"}</button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setShowEmailForm(false); setMsg(""); }} disabled={busy}>← Dùng Google thay thế</button>
-              <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>Để sau</button>
-            </form>
-          )}
+          <div style={{ display:"grid", gap:10 }}>
+            <button type="button" className="btn btn-primary" onClick={continueWithGoogle} disabled={!!busy}>
+              {busy === "google" ? "Đang đăng nhập Google…" : "Tiếp tục với Google"}
+            </button>
+            <button type="button" className="btn" onClick={continueWithFacebook} disabled={!!busy}
+              style={{ background:"#1877F2", color:"#fff", border:"1px solid #166FE5" }}>
+              {busy === "facebook" ? "Đang đăng nhập Facebook…" : "Tiếp tục với Facebook"}
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={onClose} disabled={!!busy}>Để sau</button>
+          </div>
         </div>
       </div>
     );
@@ -2344,15 +2292,13 @@
 
   function CheckoutScreen({ onBack, onPay, onRedeemCode, bankQr, refreshSession, onIdentityReady, onLogout, returnTo, isPaid = false, subscriptionInfo = null, onCancelSubscription, tuviProfiles = [], fengShuiProfiles = [], onOpenTuViProfile, onOpenTuVi, onOpenHouse, onOpenLand, notice = "" }) {
     const [userView, setUserView] = useS(null);
-    const [fullName, setFullName] = useS("");
-    const [email, setEmail] = useS("");
-    const [password, setPassword] = useS("");
     const [code, setCode] = useS("");
     const [discountApplied, setDiscountApplied] = useS(false);
     const [busy, setBusy] = useS("");
     const [msg, setMsg] = useS("");
     const [cancelMsg, setCancelMsg] = useS("");
     const [showStripe, setShowStripe] = useS(false);
+    const [viewingFengShui, setViewingFengShui] = useS(null); // { loading, error, profile }
     const basePriceMinor = 999;
     const finalPriceMinor = discountApplied ? 0 : basePriceMinor;
 
@@ -2384,6 +2330,23 @@
       }
     }
 
+    async function openSavedFengShuiModal(profile) {
+      if (!userView?.uid || !profile?.profileId) return;
+      setViewingFengShui({ loading: true, error: "", profile });
+      try {
+        const res = await fetch(`/api/users/${encodeURIComponent(userView.uid)}/feng-shui-profiles/${encodeURIComponent(profile.profileId)}`, {
+          credentials: "include",
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.profile) {
+          throw new Error(json.error || `HTTP ${res.status}`);
+        }
+        setViewingFengShui({ loading: false, error: "", profile: json.profile });
+      } catch (err) {
+        setViewingFengShui({ loading: false, error: `Không tải được hồ sơ: ${err.message}`, profile });
+      }
+    }
+
     function snapshotUser(user) {
       if (!user) { setUserView(null); return; }
       const providerIds = (user.providerData || []).map(p => p.providerId);
@@ -2405,18 +2368,12 @@
 
     function authMessage(err) {
       const map = {
-        "auth/popup-closed-by-user": "Bạn đã đóng cửa sổ đăng nhập Google.",
-        "auth/popup-blocked": "Trình duyệt đang chặn cửa sổ Google. Hãy cho phép popup rồi thử lại.",
-        "auth/invalid-email": "Email không hợp lệ.",
-        "auth/weak-password": "Mật khẩu cần tối thiểu 6 ký tự.",
-        "auth/wrong-password": "Mật khẩu không đúng.",
-        "auth/user-not-found": "Không tìm thấy tài khoản này.",
-        "auth/invalid-credential": "Email hoặc mật khẩu không đúng, hoặc tài khoản này chỉ đăng nhập bằng Google.",
-        "auth/account-exists-with-different-credential": "Email này đã dùng một cách đăng nhập khác.",
-        "auth/operation-not-allowed": "Phương thức đăng nhập này chưa được bật trong Firebase.",
-        "auth/too-many-requests": "Thiết bị này tạm thời bị khóa do thử đăng nhập quá nhiều lần. Vui lòng thử lại sau ít phút, hoặc dùng email/mật khẩu bên dưới.",
-        "auth/missing-initial-state": "Trình duyệt (thường là Safari trên iPhone) đã chặn đăng nhập Google. Vui lòng dùng email/mật khẩu thay thế.",
-        "auth/web-storage-unsupported": "Trình duyệt này không hỗ trợ đăng nhập Google. Vui lòng dùng email/mật khẩu thay thế.",
+        "auth/popup-closed-by-user": "Bạn đã đóng cửa sổ đăng nhập trước khi hoàn tất.",
+        "auth/popup-blocked": "Trình duyệt đang chặn cửa sổ đăng nhập. Hãy cho phép popup rồi thử lại.",
+        "auth/cancelled-popup-request": "Một cửa sổ đăng nhập khác đang mở. Hãy hoàn tất cửa sổ đó trước.",
+        "auth/account-exists-with-different-credential": "Email này đã đăng ký bằng phương thức khác (Google hoặc Facebook). Vui lòng chọn đúng phương thức đã dùng trước đó.",
+        "auth/operation-not-allowed": "Phương thức đăng nhập này chưa được bật trong Firebase Console.",
+        "auth/too-many-requests": "Thiết bị tạm thời bị giới hạn do thử đăng nhập quá nhiều lần. Vui lòng thử lại sau ít phút.",
       };
       return map[err?.code] || err?.message || "Không thể đăng nhập. Vui lòng thử lại.";
     }
@@ -2427,7 +2384,7 @@
       await refreshSession();
       const current = firebase.auth().currentUser;
       snapshotUser(current);
-      if (current?.emailVerified) await onIdentityReady?.(current);
+      if (isVerifiedFirebaseUser(current)) await onIdentityReady?.(current);
     }
 
     async function loginGoogle() {
@@ -2435,58 +2392,19 @@
       try {
         const auth = firebase.auth();
         await signInOrLinkGoogle(auth);
-        await syncFederatedProfile(auth.currentUser);
+        await syncFederatedProfile(auth.currentUser, "google.com");
         await finishIdentity();
       } catch (err) { setMsg(authMessage(err)); }
       finally { setBusy(""); }
     }
 
-    async function requestVerification() {
-      let response = null;
-      try {
-        response = await fetch("/api/auth/send-verification", { method:"POST", credentials:"include" });
-      } catch (_) {}
-      if (!response?.ok && response?.status !== 429) {
-        const err = new Error("Không thể gửi email xác thực lúc này. Vui lòng thử lại sau.");
-        err.code = "email/send-failed";
-        throw err;
-      }
-    }
-
-    async function loginEmail(event) {
-      event.preventDefault();
-      if (!fullName.trim() || !email.trim() || password.length < 6) {
-        setMsg("Nhập họ tên, email và mật khẩu tối thiểu 6 ký tự.");
-        return;
-      }
-      setBusy("email"); setMsg("");
+    async function loginFacebook() {
+      setBusy("facebook"); setMsg("");
       try {
         const auth = firebase.auth();
-        const credential = firebase.auth.EmailAuthProvider.credential(email.trim(), password);
-        try {
-          await auth.currentUser.linkWithCredential(credential);
-        } catch (err) {
-          if (err.code === "auth/email-already-in-use" || err.code === "auth/credential-already-in-use") {
-            await auth.signInWithEmailAndPassword(email.trim(), password);
-          } else throw err;
-        }
-        if (!auth.currentUser.displayName && fullName.trim()) {
-          await auth.currentUser.updateProfile({ displayName: fullName.trim() });
-        }
+        await signInOrLinkFacebook(auth);
+        await syncFederatedProfile(auth.currentUser, "facebook.com");
         await finishIdentity();
-        if (!auth.currentUser.emailVerified) {
-          await requestVerification();
-          setMsg("Đã gửi email xác thực. Bấm liên kết; Tử Vi AI sẽ tự xác thực và đưa bạn trở lại ứng dụng.");
-        }
-      } catch (err) { setMsg(authMessage(err)); }
-      finally { setBusy(""); }
-    }
-
-    async function resendVerificationFromAccount() {
-      setBusy("verify"); setMsg("");
-      try {
-        await requestVerification();
-        setMsg("Đã gửi email xác thực. Bấm liên kết trong email để tự động quay lại ứng dụng.");
       } catch (err) { setMsg(authMessage(err)); }
       finally { setBusy(""); }
     }
@@ -2495,8 +2413,7 @@
       setBusy("logout"); setMsg("");
       try {
         await onLogout?.();
-        setFullName(""); setEmail(""); setPassword("");
-        setDiscountApplied(false); setCode("");
+        setDiscountApplied(false); setCode(""); setViewingFengShui(null);
         snapshotUser(firebase.auth().currentUser);
         setMsg("Đã đăng xuất. Bạn có thể đăng nhập bằng tài khoản khác.");
       } catch (err) {
@@ -2533,9 +2450,19 @@
     }
 
     const identityReady = userView && !userView.isAnonymous;
-    const verified = identityReady && userView.emailVerified;
+    const isFederated = Boolean(userView?.providerIds?.includes("google.com") || userView?.providerIds?.includes("facebook.com"));
+    const verified = identityReady && (userView.emailVerified || isFederated);
     const providerLabel = userView?.providerIds?.includes("google.com") ? "Google"
-      : userView?.providerIds?.includes("password") ? "Email + mật khẩu" : "Ẩn danh";
+      : userView?.providerIds?.includes("facebook.com") ? "Facebook"
+      : userView?.providerIds?.includes("password") ? "Email" : "Ẩn danh";
+    const tuviUsed = Number(subscriptionInfo?.tuvi?.usageThisPeriod ?? 0);
+    const tuviLimit = Number(subscriptionInfo?.tuvi?.quotaLimit ?? 0);
+    const tuviLeft = Math.max(0, tuviLimit - tuviUsed);
+    const ptUsed = Number(subscriptionInfo?.phongthuy?.usageThisPeriod ?? 0);
+    const ptLimit = Number(subscriptionInfo?.phongthuy?.quotaLimit ?? 0);
+    const ptLeft = Math.max(0, ptLimit - ptUsed);
+    const validToLabel = formatExpiryDate(subscriptionInfo?.currentPeriodEnd);
+
     const timeline = [
       ["1", "Tài khoản", identityReady],
       ["2", "Xác thực", verified],
@@ -2546,8 +2473,10 @@
     return (
       <div className="scene" style={{ paddingBottom:32 }}>
         <button className="btn btn-ghost btn-sm" style={{ width:"auto", marginBottom:14 }} onClick={onBack}>← Quay lại</button>
-        <span className="kicker">{isPaid || verified ? "Tài khoản Tử Vi AI" : "Checkout bảo mật"}</span>
-        <h2 className="display" style={{ fontSize:27, margin:"7px 0 16px" }}>{isPaid ? "Tài khoản của bạn" : verified ? "Tài Khoản Đã Xác Minh" : "Hoàn tất nâng cấp"}</h2>
+        <span className="kicker">{isPaid || verified ? "Tài khoản Tử Vi AI" : "Đăng nhập & Nâng cấp"}</span>
+        <h2 className="display" style={{ fontSize:27, margin:"7px 0 16px" }}>
+          {isPaid ? "Tài khoản Pro của bạn" : verified ? "Tài khoản của bạn" : "Đăng nhập tài khoản"}
+        </h2>
 
         {!isPaid && <div style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:5, marginBottom:18 }}>
           {timeline.map(([number,label,done], index) => (
@@ -2560,52 +2489,124 @@
         </div>}
 
         <section className="card-cream" style={{ padding:16, marginBottom:14 }}>
-          <h3 style={{ margin:"0 0 10px", color:"var(--red)", fontFamily:"var(--font-display)" }}>{isPaid ? "Thông tin tài khoản" : "1. Tài khoản thanh toán"}</h3>
-          {!identityReady ? <>
-            <button className="btn btn-primary" disabled={!!busy} onClick={loginGoogle}>
-              {busy === "google" ? "Đang kết nối…" : "Tiếp tục với Google"}
+          <h3 style={{ margin:"0 0 10px", color:"var(--red)", fontFamily:"var(--font-display)" }}>{isPaid || identityReady ? "Thông tin tài khoản" : "1. Đăng nhập tài khoản"}</h3>
+          {!identityReady ? <div style={{ display:"grid", gap:10 }}>
+            <p className="note" style={{ margin:"0 0 2px" }}>Đăng nhập bằng Google hoặc Facebook để đồng bộ hồ sơ, trạng thái gói và lịch sử luận giải.</p>
+            <button type="button" className="btn btn-primary" disabled={!!busy} onClick={loginGoogle}>
+              {busy === "google" ? "Đang kết nối Google…" : "Tiếp tục với Google"}
             </button>
-            <div style={{ display:"flex", alignItems:"center", gap:9, margin:"13px 0", color:"var(--ink-soft)", fontSize:11 }}>
-              <span style={{ height:1, background:"var(--gold-line)", flex:1 }}/><span>HOẶC EMAIL BẤT KỲ</span><span style={{ height:1, background:"var(--gold-line)", flex:1 }}/>
+            <button type="button" className="btn" disabled={!!busy} onClick={loginFacebook}
+              style={{ background:"#1877F2", color:"#fff", border:"1px solid #166FE5" }}>
+              {busy === "facebook" ? "Đang kết nối Facebook…" : "Tiếp tục với Facebook"}
+            </button>
+          </div> : <div style={{ display:"grid", gap:8, padding:13, border:"1px solid var(--gold-line)", borderRadius:10 }}>
+            <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", flexWrap:"wrap", gap:8, paddingBottom:8, borderBottom:"1px solid var(--gold-line)" }}>
+              <strong>Trạng thái gói:</strong>
+              {isPaid ? (
+                <span style={{ display:"inline-flex", alignItems:"center", gap:5, padding:"4px 10px", borderRadius:999, fontSize:12, fontWeight:800,
+                  background:"color-mix(in srgb,#2d7c1d 14%,transparent)", color:"#226832", border:"1px solid color-mix(in srgb,#2d7c1d 40%,transparent)" }}>
+                  ★ PRO · {subscriptionInfo?.cancelAtPeriodEnd ? "Đã hủy gia hạn" : "Đang hoạt động"}
+                </span>
+              ) : (
+                <span style={{ display:"inline-flex", alignItems:"center", gap:5, padding:"4px 10px", borderRadius:999, fontSize:12, fontWeight:800,
+                  background:"color-mix(in srgb,var(--gold) 16%,transparent)", color:"var(--ink)", border:"1px solid var(--gold-line)" }}>
+                  FREE · Miễn phí
+                </span>
+              )}
             </div>
-            <form onSubmit={loginEmail} style={{ display:"grid", gap:9 }}>
-              <input value={fullName} onChange={e=>setFullName(e.target.value)} placeholder="Họ và tên" />
-              <input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Email" />
-              <input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Mật khẩu (tối thiểu 6 ký tự)" />
-              <a href="/forgot-password/" style={{ fontSize:12, color:"var(--red)", textAlign:"right" }}>Quên mật khẩu?</a>
-              <button className="btn btn-gold" disabled={!!busy} type="submit">{busy === "email" ? "Đang xử lý…" : "Tiếp tục bằng email"}</button>
-            </form>
-          </> : <div style={{ display:"grid", gap:7, padding:12, border:"1px solid var(--gold-line)", borderRadius:9 }}>
             <div><strong>Họ tên:</strong> {userView.displayName || "Chưa cung cấp"}</div>
-            <div><strong>Email:</strong> {userView.email}</div>
-            <div><strong>Đăng nhập:</strong> {providerLabel}</div>
-            <div><strong>Xác thực:</strong> <span style={{ color:verified ? "#2d7c1d" : "var(--red)", fontWeight:800 }}>{verified ? "Đã xác thực" : "Chưa xác thực"}</span></div>
-            {!verified && <button className="btn btn-gold btn-sm" disabled={!!busy} onClick={resendVerificationFromAccount}>{busy === "verify" ? "Đang gửi…" : "Gửi lại email xác thực"}</button>}
-            {verified && returnTo && <button className="btn btn-gold btn-sm" disabled={!!busy} onClick={() => onIdentityReady?.(firebase.auth().currentUser)}>Tiếp tục về Phong Thủy</button>}
+            {userView.email && <div><strong>Email:</strong> {userView.email}</div>}
+            <div><strong>Đăng nhập qua:</strong> {providerLabel}</div>
+            {!isPaid && (
+              <div style={{ fontSize:12, color:"var(--ink-soft)", lineHeight:1.5 }}>
+                Quyền lợi Free: Xem miễn phí 1/8 phần Tử Vi &amp; gieo 1 quẻ Kinh Dịch mỗi ngày.
+              </div>
+            )}
+            {verified && returnTo && <button type="button" className="btn btn-gold btn-sm" disabled={!!busy} onClick={() => onIdentityReady?.(firebase.auth().currentUser)}>Tiếp tục về Phong Thủy</button>}
             <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={logoutAccount}
               style={{ marginTop:4, borderColor:"var(--red)", color:"var(--red)" }}>
               {busy === "logout" ? "Đang đăng xuất…" : "Đăng xuất"}
             </button>
           </div>}
-          {msg && <p className="note" style={{ margin:"10px 0 0", color:msg.includes("không") || msg.includes("chưa") ? "var(--red)" : "#2d6f22" }}>{msg}</p>}
+          {msg && <p className="note" style={{ margin:"10px 0 0", color:msg.includes("không") || msg.includes("chưa") || msg.includes("đã đăng ký") ? "var(--red)" : "#2d6f22" }}>{msg}</p>}
         </section>
 
         {notice && <div style={{ padding:"11px 13px", margin:"-2px 0 14px", borderRadius:9,
           background:"color-mix(in srgb,#2d7c1d 12%,transparent)", border:"1px solid #2d7c1d",
           color:"#2d6f22", fontSize:12, fontWeight:700, lineHeight:1.5 }}>{notice}</div>}
 
+        {isPaid && (
+          <section className="card-cream" style={{ padding:16, marginBottom:14 }}>
+            <h3 style={{ margin:"0 0 10px", color:"#2d6f22", fontFamily:"var(--font-display)" }}>★ Gói Pro đang hoạt động</h3>
+            <div style={{ display:"grid", gap:8, fontSize:13, marginBottom:12 }}>
+              <div style={{ padding:"10px 12px", borderRadius:9, background:"var(--paper)", border:"1px solid var(--gold-line)", display:"flex", justifyContent:"space-between", alignItems:"center", gap:8 }}>
+                <span><strong>Hiệu lực đến (Valid to):</strong></span>
+                <strong style={{ color:"var(--red)" }}>{validToLabel || "Đang hoạt động"}</strong>
+              </div>
+              {tuviLimit > 0 && (
+                <div style={{ padding:"10px 12px", borderRadius:9, background:"var(--paper)", border:"1px solid var(--gold-line)" }}>
+                  <div style={{ fontWeight:800, marginBottom:4, color:"var(--ink)" }}>🔮 Tử Vi Đẩu Số ({tuviLimit} hồ sơ/tháng)</div>
+                  <div style={{ display:"flex", gap:14, flexWrap:"wrap", fontSize:12.5 }}>
+                    <span>Đã dùng: <strong>{tuviUsed}</strong></span>
+                    <span style={{ color:"#226832" }}>Còn lại: <strong>{tuviLeft}</strong></span>
+                  </div>
+                </div>
+              )}
+              {ptLimit > 0 && (
+                <div style={{ padding:"10px 12px", borderRadius:9, background:"var(--paper)", border:"1px solid var(--gold-line)" }}>
+                  <div style={{ fontWeight:800, marginBottom:4, color:"var(--ink)" }}>🧭 Phong Thủy Nhà &amp; Đất ({ptLimit} lượt/tháng)</div>
+                  <div style={{ display:"flex", gap:14, flexWrap:"wrap", fontSize:12.5 }}>
+                    <span>Đã dùng: <strong>{ptUsed}</strong></span>
+                    <span style={{ color:"#226832" }}>Còn lại: <strong>{ptLeft}</strong></span>
+                  </div>
+                </div>
+              )}
+            </div>
+            {subscriptionInfo?.cancelAtPeriodEnd ? (
+              <div style={{ padding:"10px 12px", borderRadius:9, background:"color-mix(in srgb,var(--gold) 14%,transparent)", border:"1px solid var(--gold-line)", fontSize:12, lineHeight:1.5 }}>
+                <strong>Đã hủy gia hạn tự động.</strong> Bạn vẫn tiếp tục sử dụng đầy đủ mọi quyền lợi đến hết ngày {validToLabel || "cuối kỳ đã thanh toán"}.
+              </div>
+            ) : (
+              <>
+                <p className="note" style={{ margin:"0 0 12px" }}>Bạn đã mở khóa toàn bộ quyền lợi của gói tháng — không cần thanh toán thêm.</p>
+                {onCancelSubscription && (
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={handleCancelClick}
+                    style={{ borderColor:"var(--ink-soft)", color:"var(--ink-soft)" }}>
+                    {busy === "cancel" ? "Đang xử lý…" : "Hủy gia hạn gói (dùng đến hết kỳ)"}
+                  </button>
+                )}
+              </>
+            )}
+            {cancelMsg && <p className="note" style={{ margin:"10px 0 0", color:cancelMsg.includes("Không thể") ? "var(--red)" : "#2d6f22" }}>{cancelMsg}</p>}
+          </section>
+        )}
+
         {identityReady && <section className="card-cream" style={{ padding:16, marginBottom:14 }}>
-          <h3 style={{ margin:"0 0 12px", color:"var(--red)", fontFamily:"var(--font-display)" }}>Hồ Sơ</h3>
+          <h3 style={{ margin:"0 0 12px", color:"var(--red)", fontFamily:"var(--font-display)" }}>Hồ Sơ Đã Lưu</h3>
           <div style={{ marginBottom:14 }}>
-            <strong style={{ display:"block", marginBottom:7 }}>Hồ Sơ Tử Vi</strong>
+            <strong style={{ display:"block", marginBottom:7 }}>Hồ Sơ Tử Vi ({tuviProfiles.length})</strong>
             {tuviProfiles.length ? <div style={{ display:"grid", gap:7 }}>
-              {tuviProfiles.map(profile => <button type="button" key={profile.profileId} className="btn btn-ghost btn-sm" style={{ textAlign:"left", justifyContent:"flex-start" }} onClick={()=>onOpenTuViProfile?.(profile.profileId)}>{profile.displayName || 'Hồ Sơ Tử Vi'}</button>)}
+              {tuviProfiles.map(profile => <button type="button" key={profile.profileId} className="btn btn-ghost btn-sm" style={{ textAlign:"left", justifyContent:"flex-start" }} onClick={()=>onOpenTuViProfile?.(profile.profileId)}>🔮 {profile.displayName || 'Hồ Sơ Tử Vi'}</button>)}
             </div> : <p className="note" style={{ margin:0 }}>Chưa có Hồ Sơ Tử Vi đã lưu.</p>}
           </div>
           <div style={{ marginBottom:16 }}>
-            <strong style={{ display:"block", marginBottom:7 }}>Hồ Sơ Phong Thủy</strong>
-            {fengShuiProfiles.length ? <div style={{ display:"grid", gap:7 }}>
-              {fengShuiProfiles.map(profile => <a key={profile.profileId} className="btn btn-ghost btn-sm" style={{ textAlign:"left", justifyContent:"flex-start", textDecoration:"none" }} href={`${profile.kind === 'house' ? '/phongthuynha/' : '/phongthuy/'}?profile=${encodeURIComponent(profile.profileId)}`}>{profile.displayName || (profile.kind === 'house' ? 'Hồ sơ Phong Thủy Nhà' : 'Hồ sơ Phong Thủy Đất')}</a>)}
+            <strong style={{ display:"block", marginBottom:7 }}>Hồ Sơ Phong Thủy ({fengShuiProfiles.length})</strong>
+            {fengShuiProfiles.length ? <div style={{ display:"grid", gap:8 }}>
+              {fengShuiProfiles.map(profile => {
+                const icon = profile.kind === 'house' ? '🏠' : '🏔';
+                const fullUrl = `${profile.kind === 'house' ? '/phongthuynha/' : '/phongthuy/'}?profile=${encodeURIComponent(profile.profileId)}`;
+                return (
+                  <div key={profile.profileId} style={{ display:"flex", gap:6, alignItems:"center" }}>
+                    <button type="button" className="btn btn-ghost btn-sm"
+                      style={{ flex:1, textAlign:"left", justifyContent:"flex-start", minWidth:0 }}
+                      onClick={() => openSavedFengShuiModal(profile)}>
+                      {icon} {profile.displayName || (profile.kind === 'house' ? 'Hồ sơ Phong Thủy Nhà' : 'Hồ sơ Phong Thủy Đất')}
+                    </button>
+                    <a className="btn btn-gold btn-sm" style={{ width:"auto", flex:"0 0 auto", textDecoration:"none", padding:"7px 10px" }}
+                      href={fullUrl} title="Mở trang đầy đủ & xuất PDF">Mở ↗</a>
+                  </div>
+                );
+              })}
             </div> : <p className="note" style={{ margin:0 }}>Chưa có Hồ Sơ Phong Thủy đã lưu.</p>}
           </div>
 
@@ -2636,38 +2637,60 @@
           </div>
         </section>}
 
-        {isPaid ? (
-          <section className="card-cream" style={{ padding:16 }}>
-            <h3 style={{ margin:"0 0 8px", color:"#2d6f22", fontFamily:"var(--font-display)" }}>✓ Gói tháng đang hoạt động</h3>
-            <div style={{ display:"grid", gap:6, fontSize:13, marginBottom:10 }}>
-              {subscriptionInfo?.currentPeriodEnd && (
-                <div><strong>Hiệu lực đến hết ngày:</strong> {formatExpiryDate(subscriptionInfo.currentPeriodEnd)}</div>
-              )}
-              {subscriptionInfo?.tuvi?.quotaLimit > 0 && (
-                <div><strong>Tử Vi:</strong> Đã dùng {subscriptionInfo.tuvi.usageThisPeriod}/{subscriptionInfo.tuvi.quotaLimit} hồ sơ trong kỳ</div>
-              )}
-              {subscriptionInfo?.phongthuy?.quotaLimit > 0 && (
-                <div><strong>Phong Thủy (Nhà + Đất):</strong> Đã dùng {subscriptionInfo.phongthuy.usageThisPeriod}/{subscriptionInfo.phongthuy.quotaLimit} lượt trong kỳ</div>
-              )}
-            </div>
-            {subscriptionInfo?.cancelAtPeriodEnd ? (
-              <div style={{ padding:"10px 12px", borderRadius:9, background:"color-mix(in srgb,var(--gold) 14%,transparent)", border:"1px solid var(--gold-line)", fontSize:12, lineHeight:1.5 }}>
-                <strong>Đã hủy gia hạn tự động.</strong> Bạn vẫn tiếp tục sử dụng đầy đủ mọi quyền lợi đến hết ngày {formatExpiryDate(subscriptionInfo.currentPeriodEnd) || "cuối kỳ đã thanh toán"}.
-              </div>
-            ) : (
-              <>
-                <p className="note" style={{ margin:"0 0 12px" }}>Bạn đã mở khóa toàn bộ quyền lợi của gói tháng — không cần thanh toán thêm.</p>
-                {onCancelSubscription && (
-                  <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={handleCancelClick}
-                    style={{ borderColor:"var(--ink-soft)", color:"var(--ink-soft)" }}>
-                    {busy === "cancel" ? "Đang xử lý…" : "Hủy gia hạn gói (dùng đến hết kỳ)"}
-                  </button>
+        {viewingFengShui && (() => {
+          const p = viewingFengShui.profile || {};
+          const isHouse = p.kind === "house";
+          const rawAnalysis = isHouse
+            ? (typeof p.result?.analysis === "string" ? p.result.analysis : (p.result?.analysis?.fullAnalysis || ""))
+            : (typeof p.result?.fullReading === "string" ? p.result.fullReading : (p.result?.fullReading?.fullAnalysis || ""));
+          const fullUrl = `${isHouse ? '/phongthuynha/' : '/phongthuy/'}?profile=${encodeURIComponent(p.profileId || "")}`;
+          return (
+            <div role="dialog" aria-modal="true" onClick={() => setViewingFengShui(null)}
+              style={{ position:"fixed", inset:0, zIndex:9999, background:"rgba(28,16,8,.74)", display:"flex", alignItems:"center", justifyContent:"center", padding:14 }}>
+              <div className="card-cream" onClick={e => e.stopPropagation()}
+                style={{ width:"100%", maxWidth:560, maxHeight:"86vh", overflowY:"auto", padding:20, boxSizing:"border-box", textAlign:"left" }}>
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:12, marginBottom:12 }}>
+                  <div>
+                    <p className="kicker" style={{ margin:0 }}>{isHouse ? "🏠 HỒ SƠ PHONG THỦY NHÀ" : "🏔 HỒ SƠ PHONG THỦY ĐẤT"}</p>
+                    <h3 style={{ margin:"5px 0 0", color:"var(--red)", fontFamily:"var(--font-display)", fontSize:19 }}>
+                      {p.displayName || (isHouse ? "Phong Thủy Nhà Ở" : "Phong Thủy Đất Đai")}
+                    </h3>
+                  </div>
+                  <button type="button" onClick={() => setViewingFengShui(null)} aria-label="Đóng"
+                    style={{ border:0, background:"none", fontSize:25, cursor:"pointer", color:"var(--ink-soft)", lineHeight:1 }}>×</button>
+                </div>
+                {viewingFengShui.loading ? (
+                  <p className="note">Đang tải nội dung luận giải đã lưu…</p>
+                ) : viewingFengShui.error ? (
+                  <div className="err-box">{viewingFengShui.error}</div>
+                ) : (
+                  <>
+                    {p.summary && (
+                      <div style={{ padding:"10px 12px", borderRadius:9, background:"var(--paper)", border:"1px solid var(--gold-line)", fontSize:12.5, marginBottom:12 }}>
+                        {p.summary.direction && <div><strong>Hướng:</strong> {p.summary.direction} ({Math.round(Number(p.summary.heading || 0))}°)</div>}
+                        {p.summary.ownerBirthYear && <div><strong>Năm sinh gia chủ:</strong> {p.summary.ownerBirthYear}</div>}
+                        {p.summary.areaM2 && <div><strong>Diện tích:</strong> {p.summary.areaM2} m²</div>}
+                      </div>
+                    )}
+                    {rawAnalysis ? (
+                      <div className="prose" dangerouslySetInnerHTML={{ __html: renderSafeMarkdown(rawAnalysis) }} />
+                    ) : (
+                      <p className="note">Hồ sơ này chưa có nội dung luận giải chi tiết.</p>
+                    )}
+                  </>
                 )}
-              </>
-            )}
-            {cancelMsg && <p className="note" style={{ margin:"10px 0 0", color:cancelMsg.includes("Không thể") ? "var(--red)" : "#2d6f22" }}>{cancelMsg}</p>}
-          </section>
-        ) : <>
+                <div style={{ display:"flex", gap:8, marginTop:16, flexWrap:"wrap" }}>
+                  <a className="btn btn-primary btn-sm" style={{ flex:1, textDecoration:"none" }} href={fullUrl}>
+                    Mở trang đầy đủ &amp; Xuất PDF ↗
+                  </a>
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ width:"auto" }} onClick={() => setViewingFengShui(null)}>Đóng</button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {!isPaid && <>
         <section className="card-cream" style={{ padding:16, marginBottom:14, opacity:verified ? 1 : .55 }}>
           <h3 style={{ margin:"0 0 10px", color:"var(--red)", fontFamily:"var(--font-display)" }}>2. Mã giảm giá</h3>
           <p className="note" style={{ margin:"0 0 9px" }}>Chỉ áp dụng tại checkout. Giá cuối cùng cập nhật ngay.</p>
@@ -2949,7 +2972,7 @@
     async function signInWithFirebase(idToken, uid) {
       await apiJson("/api/auth/session", { idToken });
       const user = (typeof firebase !== "undefined" && firebase.apps?.length) ? firebase.auth().currentUser : null;
-      setSignedInEmail(user && !user.isAnonymous ? (user.email || "") : "");
+      setSignedInEmail(user && !user.isAnonymous ? (user.email || user.displayName || "Tài khoản") : "");
       localStorage.setItem("tuvi_sessionReady", "1");
       localStorage.setItem("tuvi_firebaseUid", uid);
       userId.current = uid;

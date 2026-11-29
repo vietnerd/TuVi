@@ -88,3 +88,41 @@ test('firebaseAuth.getUser throws an unexpected error → 500 INTERNAL_ERROR', a
   assert.equal(res.statusCode, 500);
   assert.equal(res.body.error, 'INTERNAL_ERROR');
 });
+
+test('Facebook OAuth provider → calls next() even when emailVerified is false', async () => {
+  const firebaseAuth = {
+    getUser: async () => ({
+      email: 'fbuser@example.com',
+      emailVerified: false,
+      providerData: [{ providerId: 'facebook.com' }],
+    }),
+  };
+  const middleware = makeRequireVerifiedIdentityMiddleware(firebaseAuth);
+  const { req, res } = fakeReqRes();
+  let nextCalled = false;
+
+  await middleware(req, res, () => { nextCalled = true; });
+
+  assert.equal(nextCalled, true);
+  assert.equal(res.statusCode, null);
+  assert.equal(req.auth.email, 'fbuser@example.com');
+});
+
+test('unverified password provider → 403 EMAIL_VERIFICATION_REQUIRED', async () => {
+  const firebaseAuth = {
+    getUser: async () => ({
+      email: 'pw@example.com',
+      emailVerified: false,
+      providerData: [{ providerId: 'password' }],
+    }),
+  };
+  const middleware = makeRequireVerifiedIdentityMiddleware(firebaseAuth);
+  const { req, res } = fakeReqRes();
+  let nextCalled = false;
+
+  await middleware(req, res, () => { nextCalled = true; });
+
+  assert.equal(nextCalled, false);
+  assert.equal(res.statusCode, 403);
+  assert.equal(res.body.error, 'EMAIL_VERIFICATION_REQUIRED');
+});

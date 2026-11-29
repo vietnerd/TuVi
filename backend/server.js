@@ -126,7 +126,7 @@ const CSP = [
   // authDomain. Keep the default firebaseapp.com fallback and explicitly
   // allow the production custom auth domain; otherwise Google popup auth
   // spins/closes before the account chooser can communicate with the opener.
-  "frame-src https://www.google.com https://*.firebaseapp.com https://auth.tuviai.net https://*.stripe.com",
+  "frame-src https://www.google.com https://*.firebaseapp.com https://auth.tuviai.net https://*.stripe.com https://www.facebook.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",

@@ -472,39 +472,70 @@ async function loadHouseProfile(profileId) {
   if (!profileId) return;
   try {
     const user = await ensureSession();
-    const response = await fetch(`/api/users/${user.uid}/feng-shui-profiles/${encodeURIComponent(profileId)}`, { credentials:'include' });
-    const json = await response.json();
-    if (!response.ok || json.profile?.kind !== 'house') return;
+    const response = await fetch(`/api/users/${encodeURIComponent(user.uid)}/feng-shui-profiles/${encodeURIComponent(profileId)}`, { credentials:'include' });
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok || !json.profile) {
+      alert('Không tải được hồ sơ Phong Thủy đã lưu. Hãy đảm bảo bạn đã đăng nhập đúng tài khoản.');
+      return;
+    }
+    if (json.profile.kind === 'land') {
+      window.location.assign(`/phongthuy/?profile=${encodeURIComponent(profileId)}`);
+      return;
+    }
     restoringFengShuiProfile = true;
     activeFengShuiProfileId = profileId;
     Object.assign(state, json.profile.input || {});
-    document.getElementById('birth-year').value = state.ownerBirthYear || '';
+    const yearEl = document.getElementById('birth-year');
+    if (yearEl) yearEl.value = state.ownerBirthYear || '';
+    const select = document.getElementById('house-profile-select');
+    if (select) select.value = `house:${profileId}`;
     showResult(json.profile.result?.analysis, json.profile.result?.dirInfo);
     history.replaceState({}, '', `/phongthuynha/?profile=${encodeURIComponent(profileId)}`);
+  } catch (err) {
+    alert('Không mở được hồ sơ đã lưu: ' + (err?.message || 'Lỗi kết nối'));
   } finally { restoringFengShuiProfile = false; }
+}
+
+function handleHouseProfileSelect(val) {
+  if (!val) { resetAll(); return; }
+  const idx = val.indexOf(':');
+  const kind = idx > 0 ? val.slice(0, idx) : 'house';
+  const id = idx > 0 ? val.slice(idx + 1) : val;
+  if (kind === 'land') {
+    window.location.assign(`/phongthuy/?profile=${encodeURIComponent(id)}`);
+    return;
+  }
+  loadHouseProfile(id);
 }
 
 async function loadHouseProfileList() {
   const select = document.getElementById('house-profile-select');
+  const bar = document.getElementById('house-profile-bar');
   if (!select) return;
   try {
     const user = await ensureSession();
-    const response = await fetch(`/api/users/${user.uid}/feng-shui-profiles`, { credentials:'include' });
-    const json = await response.json();
-    const profiles = (json.profiles || []).filter(profile => profile.kind === 'house');
+    const response = await fetch(`/api/users/${encodeURIComponent(user.uid)}/feng-shui-profiles`, { credentials:'include' });
+    const json = await response.json().catch(() => ({}));
+    const profiles = Array.isArray(json.profiles) ? json.profiles : [];
     select.replaceChildren(new Option('＋ Hồ sơ Phong Thủy Nhà mới', ''));
-    profiles.forEach(profile => select.add(new Option(profile.displayName, profile.profileId)));
-    select.value = activeFengShuiProfileId || '';
+    profiles.forEach(profile => {
+      const prefix = profile.kind === 'land' ? '🏔 ' : '🏠 ';
+      select.add(new Option(prefix + (profile.displayName || (profile.kind === 'land' ? 'Phong Thủy Đất' : 'Phong Thủy Nhà')), `${profile.kind || 'house'}:${profile.profileId}`));
+    });
+    if (bar) bar.style.display = profiles.length ? 'block' : 'none';
+    select.value = activeFengShuiProfileId ? `house:${activeFengShuiProfileId}` : '';
   } catch (_) {}
 }
 
 async function initializeHouseProfiles() {
-  const host = document.querySelector('#screen-hero .max-w-2xl, #screen-hero .max-w-xl, #screen-hero > div');
-  if (host && !document.getElementById('house-profile-select')) {
-    const bar = document.createElement('div');
-    bar.className = 'card mb-5';
-    bar.innerHTML = '<label class="text-sm font-bold mb-2 block" style="color:var(--gold)">Hồ Sơ Phong Thủy</label><select id="house-profile-select" class="w-full px-3 py-3 rounded-xl" style="background:#efe2c4;border:1px solid var(--border);color:#41301f" onchange="this.value ? loadHouseProfile(this.value) : resetAll()"><option value="">＋ Hồ sơ Phong Thủy Nhà mới</option></select>';
-    host.insertBefore(bar, host.firstChild);
+  const nav = document.querySelector('nav');
+  if (nav && !document.getElementById('house-profile-select')) {
+    const wrap = document.createElement('div');
+    wrap.id = 'house-profile-bar';
+    wrap.className = 'max-w-2xl mx-auto px-4 pt-3';
+    wrap.style.display = 'none';
+    wrap.innerHTML = '<div class="card" style="padding:12px 14px"><label class="text-xs font-bold mb-1.5 block" style="color:var(--gold)">📂 Hồ Sơ Phong Thủy Đã Lưu</label><select id="house-profile-select" class="w-full px-3 py-2.5 rounded-xl text-sm" style="background:#efe2c4;border:1px solid var(--border);color:#41301f" onchange="handleHouseProfileSelect(this.value)"><option value="">＋ Hồ sơ Phong Thủy Nhà mới</option></select></div>';
+    nav.insertAdjacentElement('afterend', wrap);
   }
   await loadHouseProfileList();
   const requested = new URLSearchParams(location.search).get('profile');
@@ -556,7 +587,7 @@ function restoreHouseReturnState() {
 }
 
 const DIRS = ['BẮC','ĐÔNG BẮC','ĐÔNG','ĐÔNG NAM','NAM','TÂY NAM','TÂY','TÂY BẮC'];
-function headingToDir(h){ return DIRS[Math.round(h/45)%8]; }
+function headingToDir(h){ const n = Number(h) || 0; return DIRS[((Math.round(n/45)%8)+8)%8]; }
 
 // Sanitizes AI markdown before innerHTML — marked.parse() alone passes raw
 // inline HTML straight through. Fails CLOSED to plain escaped text if
@@ -624,12 +655,18 @@ function accountRecoveryUrl() {
   return '/app/?account=1&returnTo=' + encodeURIComponent(location.pathname + '?resume=account');
 }
 
+function isTrustedIdentity(user) {
+  if (!user || user.isAnonymous) return false;
+  const providers = (user.providerData || []).map(p => p.providerId);
+  return Boolean(user.emailVerified) || providers.includes('google.com') || providers.includes('facebook.com');
+}
+
 async function requireVerifiedAccount(messageEl) {
   const user = await ensureSession();
   await user.reload();
   const current = firebase.auth().currentUser;
-  if (!current || current.isAnonymous || !current.emailVerified) {
-    if (messageEl) messageEl.textContent = 'Vui lòng đăng nhập tài khoản đã xác thực để thanh toán hoặc dùng mã ưu đãi.';
+  if (!isTrustedIdentity(current)) {
+    if (messageEl) messageEl.textContent = 'Vui lòng đăng nhập Google hoặc Facebook để thanh toán hoặc dùng mã ưu đãi.';
     window.location.assign(accountRecoveryUrl());
     return null;
   }
@@ -658,14 +695,15 @@ async function updateQuotaAccountStatus() {
     const current = firebase.auth().currentUser;
     const response = await fetch('/api/subscriptions/phongthuy/status', { credentials:'include' });
     const subscription = response.ok ? await response.json() : null;
-    const verified = current && !current.isAnonymous && current.emailVerified;
+    const verified = isTrustedIdentity(current);
+    const identityLabel = current?.email || current?.displayName || 'Tài khoản';
     accountLink.style.display = verified ? 'none' : 'block';
     if (!verified) {
-      statusEl.textContent = 'Bạn chưa đăng nhập tài khoản đã xác thực. Đăng nhập để khôi phục gói đã mua.';
+      statusEl.textContent = 'Bạn chưa đăng nhập tài khoản. Đăng nhập bằng Google hoặc Facebook để khôi phục gói đã mua.';
     } else if (subscription?.isActive) {
-      statusEl.textContent = `Đã đăng nhập: ${current.email}. Còn ${Math.max(0, subscription.quotaLimit - subscription.usageThisPeriod)}/${subscription.quotaLimit} lượt Phong Thủy tháng này.`;
+      statusEl.textContent = `Đã đăng nhập: ${identityLabel}. Còn ${Math.max(0, subscription.quotaLimit - subscription.usageThisPeriod)}/${subscription.quotaLimit} lượt Phong Thủy tháng này.`;
     } else {
-      statusEl.textContent = `Đã đăng nhập: ${current.email}. Tài khoản chưa có gói Phong Thủy đang hoạt động.`;
+      statusEl.textContent = `Đã đăng nhập: ${identityLabel}. Tài khoản chưa có gói Phong Thủy đang hoạt động.`;
     }
   } catch (error) {
     accountLink.style.display = 'block';
@@ -980,12 +1018,13 @@ async function startAnalysis() {
 function showResult(analysis, dirInfo) {
   currentAnalysis = analysis;
   currentDirInfo = dirInfo || null;
-  const dir = headingToDir(state.heading);
+  const headingVal = Number(state.heading) || 0;
+  const dir = headingToDir(headingVal);
   const d = dirInfo || {};
 
   document.getElementById('res-trigram').textContent = d.trigram || '';
-  document.getElementById('res-direction').textContent = dir + ' — ' + (d.trachName || '');
-  document.getElementById('res-heading-txt').textContent = `${Math.round(state.heading)}° · ${d.element || ''} · ${d.group || ''}`;
+  document.getElementById('res-direction').textContent = dir + (d.trachName ? (' — ' + d.trachName) : '');
+  document.getElementById('res-heading-txt').textContent = `${Math.round(headingVal)}° · ${d.element || ''} · ${d.group || ''}`;
 
   // Tags
   const tags = [d.element, d.group].filter(Boolean);
@@ -993,25 +1032,28 @@ function showResult(analysis, dirInfo) {
     `<span class="mono text-xs px-3 py-1 rounded-full" style="background:#f0dfa8;border:1px solid var(--border);color:#8c1d1d">${t}</span>`
   ).join('');
 
-  // Bat trach quick ref
+  // Bat trach quick ref (reset before rendering so switching saved profiles never duplicates rows)
   const catEl = document.getElementById('bat-trach-cat');
   const hungEl = document.getElementById('bat-trach-hung');
-  if (d.catHuong) {
+  catEl.innerHTML = '<div class="text-xs mono mb-1" style="color:#22c55e">4 HƯỚNG CÁT →</div>';
+  hungEl.innerHTML = '<div class="text-xs mono mb-1" style="color:#ef4444">4 HƯỚNG HUNG →</div>';
+  if (Array.isArray(d.catHuong)) {
     d.catHuong.forEach(h => {
       catEl.innerHTML += `<div class="cat-tag"><span class="font-bold text-xs" style="color:#22c55e">${h.dir}</span> <span class="text-xs mono" style="color:#6b5638">${h.sao}</span><div class="text-xs mt-0.5" style="color:#6b5638">${h.note}</div></div>`;
     });
   }
-  if (d.hungHuong) {
+  if (Array.isArray(d.hungHuong)) {
     d.hungHuong.forEach(h => {
       hungEl.innerHTML += `<div class="hung-tag"><span class="font-bold text-xs" style="color:#ef4444">${h.dir}</span> <span class="text-xs mono" style="color:#6b5638">${h.sao}</span><div class="text-xs mt-0.5" style="color:#6b5638">${h.note}</div></div>`;
     });
   }
 
-  // AI analysis markdown
-  document.getElementById('analysis-content').innerHTML = renderSafeMarkdown(analysis.fullAnalysis || '');
+  // AI analysis markdown (supports both { fullAnalysis } object and plain string)
+  const mdText = typeof analysis === 'string' ? analysis : (analysis?.fullAnalysis || '');
+  document.getElementById('analysis-content').innerHTML = renderSafeMarkdown(mdText);
 
   // Land link with heading
-  const landUrl = `/phongthuy/?heading=${Math.round(state.heading)}`;
+  const landUrl = `/phongthuy/?heading=${Math.round(headingVal)}`;
   document.getElementById('land-link').href = landUrl;
 
   goTo('result');
