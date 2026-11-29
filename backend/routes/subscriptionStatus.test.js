@@ -172,7 +172,21 @@ test('GET /subscriptions/summary and POST /subscriptions/cancel schedule cancel_
     assert.equal(after.body.isPaid, true, 'user retains access until end of paid period');
     assert.equal(after.body.cancelAtPeriodEnd, true);
     assert.equal(after.body.canCancel, false);
+    assert.equal(after.body.freeAnswer, null);
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
+});
+
+test('GET /subscriptions/summary returns freeAnswer { profileId, qId } when claimed', async () => {
+  const db = makeMemoryDb();
+  db._store.set(`users/${UID}`, {
+    freeAnswer: { profileId: 'current', qId: 'q_overview', claimedAt: new Date() },
+  });
+  const { get, close } = await startServer(makeTestApp(db));
+  const r = await get('/api/subscriptions/summary');
+  assert.equal(r.status, 200);
+  assert.equal(r.body.isPaid, false);
+  assert.deepEqual(r.body.freeAnswer, { profileId: 'current', qId: 'q_overview' });
+  await close();
 });

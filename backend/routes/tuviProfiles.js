@@ -120,9 +120,17 @@ function makeRouter({ db, firebaseAuth, opts = {} }) {
       const profiles = snap.docs
         .map(d => {
           // The full 8-section bundle is server-only paid content and is also
-          // far too large for the profile switcher payload.
-          const { readingBundle: _readingBundle, freeSlot: _freeSlot, ...safe } = d.data();
-          return { profileId:d.id, ...safe, displayName: safe.displayName || defaultProfileName(safe) };
+          // far too large for the profile switcher payload. Only expose the
+          // claimed free question id (if completed) so the UI can mark which 1
+          // of 8 sections was unlocked without leaking internal lease metadata.
+          const { readingBundle: _readingBundle, freeSlot, ...safe } = d.data();
+          const claimedFreeQId = freeSlot?.status === 'done' && freeSlot?.qId ? freeSlot.qId : null;
+          return {
+            profileId: d.id,
+            ...safe,
+            ...(claimedFreeQId ? { claimedFreeQId } : {}),
+            displayName: safe.displayName || defaultProfileName(safe),
+          };
         })
         .sort((a, b) => (a.profileId === 'current' ? -1 : b.profileId === 'current' ? 1 : 0));
       res.json({ profiles });

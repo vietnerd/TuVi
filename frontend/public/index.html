@@ -324,14 +324,15 @@
       palace_no_major_star: "Không có chính tinh", palace_understood: "Đã hiểu", close: "Đóng",
       reading_for_you: "Luận giải dành riêng cho bạn",
       reading_intro_1: "Dựa trên", reading_intro_bold: "Chỉ Tay, Khuôn Mặt", reading_intro_2: "và",
-      reading_intro_bold2: "ngày, tháng, năm sinh", reading_intro_3: "của bạn, AI Tử Vi Đẩu Số trích xuất từng phân đoạn dưới đây.",
-      free_user_note_bold: "Dành cho người dùng miễn phí:", free_user_note: "Chọn 1 phần để xem đầy đủ chi tiết.",
+      reading_intro_bold2: "ngày, tháng, năm sinh", reading_intro_3: " của bạn, AI Tử Vi Đẩu Số trích xuất từng phân đoạn dưới đây.",
+      free_user_note_bold: "Tài khoản free chỉ xem được duy nhất 1 phần trong 8 phần.", free_user_note: "Chọn 1 phần bên dưới để xem đầy đủ chi tiết.",
+      free_used_note: "Bạn đã dùng lượt miễn phí. Nâng cấp gói tháng bên dưới để mở khóa trọn bộ 8 phần.",
       upgrade_note_bold: "Nâng cấp gói tháng · $9.99:", upgrade_note: "10 hồ sơ Tử Vi đầy đủ + 4 lượt Phong Thủy mỗi tháng, kèm bản PDF.",
       upgrade_button: "Nâng Cấp Gói Tháng · $9.99",
       generating_previews: "Đang luận 8 phần từ lá số thật của bạn…",
       preview_error: "Chưa tạo được bản xem trước. Chạm vào một phần để thử luận giải trực tiếp.",
-      unregistered_note: "Tài khoản chưa đăng ký chỉ chọn được 1 trong 8 phần sau cho đầy đủ chi tiết luận giải",
-      tomtat_badge: "Tóm tắt", free_badge: "✓ Miễn phí",
+      unregistered_note: "Tài khoản free chỉ xem được duy nhất 1 phần trong 8 phần",
+      tomtat_badge: "🔒 Nâng cấp", free_badge: "✓ Miễn phí",
       unlock_remaining: "Mở khóa 7 phần còn lại", upgrade_button_short: "Nâng Cấp Gói Tháng · $9.99",
       download_pdf: "Tải xuống bản PDF", pdf_locked_note: "🔒 Xuất PDF chỉ có trong bản đầy đủ.",
       explore_web: "🔭 Khám phá chi tiết trên Web", other_sections: "Xem các phần luận giải khác",
@@ -353,13 +354,14 @@
       reading_for_you: "A reading made just for you",
       reading_intro_1: "Based on your", reading_intro_bold: "palm, face", reading_intro_2: "and",
       reading_intro_bold2: "date of birth", reading_intro_3: ", AI extracts each section below from your real chart.",
-      free_user_note_bold: "For free users:", free_user_note: "Pick 1 section to read in full detail.",
+      free_user_note_bold: "Free accounts can view only 1 of the 8 sections.", free_user_note: "Pick 1 section below to read in full detail.",
+      free_used_note: "You have used your 1 free section. Upgrade below to unlock all 8 sections.",
       upgrade_note_bold: "Upgrade — $9.99/month:", upgrade_note: "10 complete Zi Wei profiles + 4 Feng Shui analyses a month, plus PDF export.",
       upgrade_button: "Upgrade — $9.99/month",
       generating_previews: "Reading all 8 sections from your real chart…",
       preview_error: "Couldn't prepare the preview yet. Tap a section to try a direct reading.",
-      unregistered_note: "Unregistered accounts may pick 1 of the 8 sections below for the full detailed reading",
-      tomtat_badge: "Summary", free_badge: "✓ Free",
+      unregistered_note: "Free accounts can view only 1 of the 8 sections",
+      tomtat_badge: "🔒 Upgrade", free_badge: "✓ Free",
       unlock_remaining: "Unlock the remaining 7 sections", upgrade_button_short: "Upgrade — $9.99/month",
       download_pdf: "Download PDF", pdf_locked_note: "🔒 PDF export is available on the full plan only.",
       explore_web: "🔭 Explore in detail on the web", other_sections: "View other sections",
@@ -1085,10 +1087,16 @@
     );
   }
 
-  function ChartScreen({ birth, ziweiData, profileId, profiles = [], onSelectProfile, onNewProfile, onQuestion, onFullReading, onUpgrade, claimedFreeQId, isPaid = false, lang = "vi" }) {
+  function ChartScreen({ birth, ziweiData, profileId, profiles = [], onSelectProfile, onNewProfile, onQuestion, onFullReading, onUpgrade, claimedFreeQId, freeAnswerInfo = null, isPaid = false, lang = "vi" }) {
     const [aiPreviews, setAiPreviews] = useState2(null);
     const [previewError, setPreviewError] = useState2("");
     const [selectedPalace, setSelectedPalace] = useState2(null);
+    const activeProfileMeta = profiles.find(p => p.profileId === profileId) || null;
+    const effectiveClaimedQId = claimedFreeQId
+      || activeProfileMeta?.claimedFreeQId
+      || (freeAnswerInfo?.profileId === profileId ? freeAnswerInfo.qId : null);
+    const freeUsedElsewhere = !isPaid && Boolean(freeAnswerInfo?.qId) && freeAnswerInfo.profileId !== profileId;
+    const hasUsedFreeSlot = !isPaid && (Boolean(effectiveClaimedQId) || freeUsedElsewhere);
     const { summary, rawAstrolabe } = ziweiData;
     const palaces = rawAstrolabe?.palaces || [];
     const dob = birth.date ? `${pad(birth.date.d)}/${pad(birth.date.m)}/${birth.date.y}` : "—";
@@ -1229,25 +1237,25 @@
           <p style={{ margin:"0 0 12px", fontFamily:"var(--font-ui)", fontSize:13, lineHeight:1.65, color:"var(--ink)" }}>
             {tt(lang,"reading_intro_1")} <strong>{tt(lang,"reading_intro_bold")}</strong> {tt(lang,"reading_intro_2")} <strong>{tt(lang,"reading_intro_bold2")}</strong>{tt(lang,"reading_intro_3")}
           </p>
-          {!isPaid && <div style={{ padding:"11px 13px", marginBottom:10, borderRadius:9, background:"color-mix(in srgb,#2d7c1d 8%,var(--card))", border:"1px solid color-mix(in srgb,#2d7c1d 30%,transparent)", display:"flex", gap:9, alignItems:"flex-start" }}>
-            <span style={{ fontSize:18 }}>🎧</span>
-            <p style={{ margin:0, fontFamily:"var(--font-ui)", fontSize:13, lineHeight:1.55 }}><strong style={{ color:"#2d6f22" }}>{tt(lang,"free_user_note_bold")}</strong> {tt(lang,"free_user_note")}</p>
-          </div>}
-          {!isPaid && <div style={{ padding:"13px", marginBottom:14, borderRadius:9, background:"color-mix(in srgb,var(--gold) 10%,var(--card))", border:"1px solid var(--gold-line)", display:"flex", gap:9, alignItems:"flex-start" }}>
-            <span style={{ fontSize:18 }}>✦</span>
-            <div style={{ flex:1 }}>
-              <p style={{ margin:0, fontFamily:"var(--font-ui)", fontSize:13, lineHeight:1.55 }}><strong style={{ color:"var(--red)" }}>{tt(lang,"upgrade_note_bold")}</strong> {tt(lang,"upgrade_note")}</p>
-              <button className="btn btn-primary btn-sm" style={{ marginTop:10 }} onClick={onUpgrade}>{tt(lang,"upgrade_button")}</button>
+          {!isPaid ? (
+            <div style={{ padding:"11px 13px", marginBottom:14, borderRadius:9, background:"color-mix(in srgb,var(--red) 7%,var(--card))", border:"1px solid color-mix(in srgb,var(--red) 28%,transparent)" }}>
+              <p style={{ margin:0, fontFamily:"var(--font-display)", fontWeight:800, color:"var(--red)", fontSize:14, lineHeight:1.45 }}>
+                {tt(lang,"unregistered_note")}
+              </p>
+              <p style={{ margin:"4px 0 0", fontFamily:"var(--font-ui)", fontSize:12.5, lineHeight:1.5, color:"var(--ink-soft)" }}>
+                {hasUsedFreeSlot ? tt(lang,"free_used_note") : tt(lang,"free_user_note")}
+              </p>
             </div>
-          </div>}
+          ) : (
+            <p style={{ margin:"0 0 12px", fontFamily:"var(--font-display)", fontWeight:800, color:"var(--red)", fontSize:14, textAlign:"center", lineHeight:1.5 }}>
+              {tt(lang,"paid_index_note")}
+            </p>
+          )}
           {!aiPreviews && !previewError && <p className="note" style={{ margin:"0 0 12px", color:"var(--red)" }}>{tt(lang,"generating_previews")}</p>}
-          <p style={{ margin:"0 0 12px", fontFamily:"var(--font-display)", fontWeight:800, color:"var(--red)", fontSize:14, textAlign:"center", lineHeight:1.5 }}>
-            {isPaid ? tt(lang,"paid_index_note") : tt(lang,"unregistered_note")}
-          </p>
           <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
             {PRESET_QUESTIONS.map(q => {
-              const isClaimed = claimedFreeQId === q.qId;
-              const isTomTat  = claimedFreeQId != null && !isClaimed;
+              const isClaimed = !isPaid && effectiveClaimedQId === q.qId;
+              const isLocked  = !isPaid && hasUsedFreeSlot && !isClaimed;
               return (
               <button key={q.qId}
                 className="btn btn-ghost btn-sm"
@@ -1260,11 +1268,11 @@
                   <span style={{ fontWeight:800 }}>{lang==="en" ? (PRESET_QUESTION_TITLES_EN[q.qId] || q.title) : q.title}</span>
                   <span style={{ fontWeight:500, opacity:.9, fontFamily:"var(--font-ui)", letterSpacing:0 }}>{aiPreviews?.[q.qId] || resultPreviews[q.qId]}</span>
                 </span>
-                {!isPaid && isTomTat ? (
-                  <span style={{ marginLeft:"auto", flex:"0 0 auto", color:"var(--ink-soft)", fontFamily:"var(--font-ui)", fontSize:11, fontWeight:700, border:"1px solid var(--gold-line)", borderRadius:999, padding:"3px 9px", whiteSpace:"nowrap" }}>
+                {isLocked ? (
+                  <span style={{ marginLeft:"auto", flex:"0 0 auto", color:"var(--red)", fontFamily:"var(--font-ui)", fontSize:11, fontWeight:700, border:"1px solid color-mix(in srgb,var(--red) 35%,transparent)", background:"color-mix(in srgb,var(--red) 7%,transparent)", borderRadius:999, padding:"3px 9px", whiteSpace:"nowrap" }}>
                     {tt(lang,"tomtat_badge")}
                   </span>
-                ) : !isPaid && isClaimed ? (
+                ) : isClaimed ? (
                   <span style={{ marginLeft:"auto", flex:"0 0 auto", color:"#2d6f22", fontFamily:"var(--font-ui)", fontSize:11, fontWeight:700, whiteSpace:"nowrap" }}>
                     {tt(lang,"free_badge")}
                   </span>
@@ -1283,6 +1291,13 @@
               </button>
             )}
           </div>
+          {!isPaid && <div style={{ padding:"14px", marginTop:16, borderRadius:10, background:"color-mix(in srgb,var(--gold) 10%,var(--card))", border:"1px solid var(--gold-line)", display:"flex", gap:9, alignItems:"flex-start" }}>
+            <span style={{ fontSize:18 }}>✦</span>
+            <div style={{ flex:1 }}>
+              <p style={{ margin:0, fontFamily:"var(--font-ui)", fontSize:13, lineHeight:1.55 }}><strong style={{ color:"var(--red)" }}>{tt(lang,"upgrade_note_bold")}</strong> {tt(lang,"upgrade_note")}</p>
+              <button className="btn btn-primary btn-sm" style={{ marginTop:10 }} onClick={onUpgrade}>{tt(lang,"upgrade_button")}</button>
+            </div>
+          </div>}
         </div>
       </div>
     );
@@ -2714,9 +2729,10 @@
     const [firebaseUidInput, setFirebaseUidInput] = useS(localStorage.getItem("tuvi_firebaseUid") || "");
     const [currentQuestion, setCurrentQuestion] = useS(null);
     // Which qId (if any) is this profile's already-claimed free question.
-    // Lets ChartScreen show the other 7 as "Tóm tắt" immediately, instead of
-    // looking identical to the claimed one until clicked and rejected.
+    // Lets ChartScreen mark the 1 unlocked section and lock the other 7.
     const [claimedFreeQId, setClaimedFreeQId] = useS(null);
+    const [freeAnswerInfo, setFreeAnswerInfo] = useS(null);
+    const [freeLimitModal, setFreeLimitModal] = useS(null);
     // English rollout in progress — see T dictionary above for exact scope.
     // Persisted so the choice survives reloads; 'vi' stays the default.
     const [lang, setLang] = useS(() => {
@@ -2764,6 +2780,13 @@
           const summary = await response.json();
           setSubscriptionInfo(summary);
           setIsPaidUser(summary.isPaid === true);
+          const fa = summary.freeAnswer && summary.freeAnswer.qId ? summary.freeAnswer : null;
+          setFreeAnswerInfo(fa);
+          if (fa && fa.profileId === selectedProfileId) {
+            setClaimedFreeQId(fa.qId);
+          } else if (!fa) {
+            setClaimedFreeQId(null);
+          }
           return summary.isPaid === true;
         }
       } catch (_) {}
@@ -2858,6 +2881,11 @@
     function selectProfile(profileId) {
       setReadingBundle(null);
       setReadingView("selected");
+      const targetProfile = profiles.find(x => x.profileId === profileId) || null;
+      setClaimedFreeQId(
+        targetProfile?.claimedFreeQId
+        || (freeAnswerInfo?.profileId === profileId ? freeAnswerInfo.qId : null)
+      );
       if (selectedProfileId === PROFILE_ID && profileId !== PROFILE_ID && !originalProfileRef.current) {
         originalProfileRef.current = { birth, ziweiData };
       }
@@ -2990,6 +3018,9 @@
       setSessionReady(false);
       setIsPaidUser(false);
       setSubscriptionInfo(null);
+      setClaimedFreeQId(null);
+      setFreeAnswerInfo(null);
+      setFreeLimitModal(null);
       // Keep the combined sign-in/register form usable immediately after
       // logout. A fresh anonymous user can be linked to a new email account;
       // existing credentials still switch through the recovery branch above.
@@ -3061,62 +3092,97 @@
 
     async function handleQuestion(q, requestedView = "selected") {
       if (!q) return;
-      setCurrentQuestion(q);
-      setReadingView(requestedView);
+      const prevScreen = screen === "loading" ? "chart" : screen;
       setBankQr(null);
       // Once the paid bundle is in memory, topic navigation is entirely local:
       // no second DeepSeek call and no loading screen for the other seven.
       if (requestedView === "selected" && isPaidUser && readingBundle?.[q.qId]) {
+        setCurrentQuestion(q);
+        setReadingView(requestedView);
         setReadingText(readingBundle[q.qId]);
         setReadingSource("paid");
         setError(""); setNotice("");
         setScreen("reading");
         return;
       }
-      setScreen("loading"); setError(""); setNotice("");
+
+      const activeProfileMeta = profiles.find(p => p.profileId === selectedProfileId) || null;
+      const knownClaimedQId = claimedFreeQId
+        || activeProfileMeta?.claimedFreeQId
+        || (freeAnswerInfo?.profileId === selectedProfileId ? freeAnswerInfo.qId : null);
+      const knownFreeUsedElsewhere = Boolean(freeAnswerInfo?.qId) && freeAnswerInfo.profileId !== selectedProfileId;
+      const alreadyLockedForFree = !isPaidUser && (
+        (Boolean(knownClaimedQId) && knownClaimedQId !== q.qId)
+        || knownFreeUsedElsewhere
+      );
+
+      let lockedQIdForModal = knownClaimedQId || null;
+      let limitReason = knownFreeUsedElsewhere ? "FREE_ANSWER_ALREADY_USED" : (knownClaimedQId ? "WRONG_QUESTION" : null);
+
+      setError(""); setNotice("");
+      if (!alreadyLockedForFree) {
+        setCurrentQuestion(q);
+        setReadingView(requestedView);
+        setScreen("loading");
+      }
+
       try {
         let json;
         let answerSource = "free";
-        try {
-          // Subscribers go straight to the profile-bundle route. Trying the
-          // free slot first would incorrectly show only one section to a paid
-          // user whose account had not used its free reading yet.
-          const hasPaidPlan = isPaidUser || await refreshPaidStatus();
-          if (hasPaidPlan) {
-            json = await apiJson(`/api/profiles/${selectedProfileId}/question-answer`, { qId:q.qId, lang });
-            answerSource = json.source || "paid";
-          } else {
-          // Every profile may choose any ONE of the eight topics as its free
-          // reading. The backend locks that first choice and returns it from
-          // cache on later visits, so it remains readable without another AI call.
-            json = await apiJson(`/api/profiles/${selectedProfileId}/free-answer`, { qId: q.qId, lang });
-            setClaimedFreeQId(q.qId);
-          }
-        } catch (freeError) {
-          const freeCode = freeError?.body?.error;
-          if (freeCode === "EMAIL_VERIFICATION_REQUIRED") {
-            // Anonymous session — the free answer requires a verified Google
-            // identity first. Remember which question was wanted, show the
-            // gate, and handleFreeAnswerVerified() retries this exact
-            // question once sign-in succeeds.
-            pendingFreeQuestionRef.current = q;
-            setFreeAnswerGateOpen(true);
-            setScreen("chart");
-            return;
-          }
-          if (freeCode !== "WRONG_QUESTION"
-              && freeCode !== "FREE_ANSWER_ALREADY_USED"
-              && freeCode !== "FREE_ANSWER_IP_LIMIT") throw freeError;
-          // A different free topic was already chosen (this profile or, for
-          // FREE_ANSWER_ALREADY_USED, anywhere on this account). Paid users
-          // continue to the full-answer route; unpaid users get the preview.
-          if (freeCode === "WRONG_QUESTION" && freeError.body?.lockedQId) {
-            setClaimedFreeQId(freeError.body.lockedQId);
-          }
+        if (alreadyLockedForFree) {
+          // Fast-path check for free users clicking a 2nd section: confirm
+          // with server (so legacy permanent grants or freshly paid tabs still
+          // work), without flashing the 60s reading loader.
           json = await apiJson(`/api/profiles/${selectedProfileId}/question-answer`, { qId: q.qId, lang });
           answerSource = json.source || "paid";
+          setCurrentQuestion(q);
+          setReadingView(requestedView);
+        } else {
+          try {
+            // Subscribers go straight to the profile-bundle route. Trying the
+            // free slot first would incorrectly show only one section to a paid
+            // user whose account had not used its free reading yet.
+            const hasPaidPlan = isPaidUser || await refreshPaidStatus();
+            if (hasPaidPlan) {
+              json = await apiJson(`/api/profiles/${selectedProfileId}/question-answer`, { qId:q.qId, lang });
+              answerSource = json.source || "paid";
+            } else {
+              // Every account may choose ONLY ONE of the eight topics as its
+              // free reading. The backend locks that first choice and returns
+              // it from cache on later visits.
+              json = await apiJson(`/api/profiles/${selectedProfileId}/free-answer`, { qId: q.qId, lang });
+              setClaimedFreeQId(q.qId);
+              setFreeAnswerInfo({ profileId: selectedProfileId, qId: q.qId });
+            }
+          } catch (freeError) {
+            const freeCode = freeError?.body?.error;
+            if (freeCode === "EMAIL_VERIFICATION_REQUIRED") {
+              // Anonymous session — the free answer requires a verified Google
+              // identity first. Remember which question was wanted, show the
+              // gate, and handleFreeAnswerVerified() retries this exact
+              // question once sign-in succeeds.
+              pendingFreeQuestionRef.current = q;
+              setFreeAnswerGateOpen(true);
+              setScreen(prevScreen);
+              return;
+            }
+            if (freeCode !== "WRONG_QUESTION"
+                && freeCode !== "FREE_ANSWER_ALREADY_USED"
+                && freeCode !== "FREE_ANSWER_IP_LIMIT") throw freeError;
+            limitReason = freeCode;
+            if (freeCode === "WRONG_QUESTION" && freeError.body?.lockedQId) {
+              lockedQIdForModal = freeError.body.lockedQId;
+              setClaimedFreeQId(freeError.body.lockedQId);
+              setFreeAnswerInfo({ profileId: selectedProfileId, qId: freeError.body.lockedQId });
+            }
+            json = await apiJson(`/api/profiles/${selectedProfileId}/question-answer`, { qId: q.qId, lang });
+            answerSource = json.source || "paid";
+          }
         }
         if (json.status === "processing") {
+          setCurrentQuestion(q);
+          setReadingView(requestedView);
+          setScreen("loading");
           setNotice(lang === "en" ? "Preparing all 8 sections…" : "Đang chuẩn bị trọn bộ 8 phần…");
           setTimeout(() => handleQuestion(q, requestedView), Math.max(3, Number(json.retryAfter) || 3) * 1000);
           return;
@@ -3140,13 +3206,19 @@
       } catch (e) {
         const code = e?.body?.error;
         if (code === "ENTITLEMENT_REQUIRED" || code === "ENTITLEMENT_EXPIRED" || code === "ENTITLEMENT_NOT_YET_VALID") {
-          setReadingText("");
-          setReadingSource("preview");
-          setScreen("reading");
+          // Strict 1-of-8 free limit: NEVER open another section or a reading
+          // preview screen. Stay on the current screen and show the paywall
+          // popup with upgrade/payment option.
+          setScreen(prevScreen);
+          setFreeLimitModal({
+            requestedQuestion: q,
+            lockedQId: lockedQIdForModal,
+            reason: limitReason || code,
+          });
           return;
         }
         setError(explainApiError(e));
-        setScreen("chart");
+        setScreen(prevScreen);
       }
     }
 
@@ -3271,6 +3343,7 @@
       // FreeAnswerLoginGate (existing-account reuse) can switch to a
       // different uid — recreate __session either way before retrying.
       await refreshFirebaseSession();
+      await refreshPaidStatus();
       // Existing-account recovery can switch away from the anonymous UID
       // that owned profiles/current. Recreate the visible profile under the
       // verified UID before retrying call 2, otherwise ownership fails after
@@ -3552,7 +3625,7 @@
               <ChartScreen birth={birth} ziweiData={ziweiData} profileId={selectedProfileId} profiles={profiles}
                 onSelectProfile={selectProfile} onNewProfile={startNewProfile}
                 onQuestion={handleQuestion} onFullReading={handleFullReading} onUpgrade={() => handleStripe()}
-                claimedFreeQId={claimedFreeQId} isPaid={isPaidUser} lang={lang} />
+                claimedFreeQId={claimedFreeQId} freeAnswerInfo={freeAnswerInfo} isPaid={isPaidUser} lang={lang} />
             )}
             {screen === "checkout" && (
               <CheckoutScreen
@@ -3603,6 +3676,79 @@
             )}
           </div>
           <FreeAnswerLoginGate open={freeAnswerGateOpen} onClose={() => setFreeAnswerGateOpen(false)} onVerified={handleFreeAnswerVerified} />
+          {freeLimitModal && (() => {
+            const lockedTopic = freeLimitModal.lockedQId
+              ? PRESET_QUESTIONS.find(x => x.qId === freeLimitModal.lockedQId)
+              : null;
+            const requestedTopic = freeLimitModal.requestedQuestion || null;
+            const lockedLabel = lockedTopic
+              ? (lang === "en" ? (PRESET_QUESTION_TITLES_EN[lockedTopic.qId] || lockedTopic.title) : lockedTopic.title)
+              : "";
+            const requestedLabel = requestedTopic
+              ? (lang === "en" ? (PRESET_QUESTION_TITLES_EN[requestedTopic.qId] || requestedTopic.title) : requestedTopic.title)
+              : "";
+            return (
+              <div role="dialog" aria-modal="true" onClick={() => setFreeLimitModal(null)}
+                style={{ position:"fixed", inset:0, zIndex:9999, background:"rgba(28,16,8,.72)", display:"flex", alignItems:"center", justifyContent:"center", padding:18 }}>
+                <div className="card-cream" onClick={e => e.stopPropagation()}
+                  style={{ width:"100%", maxWidth:410, padding:22, boxSizing:"border-box", textAlign:"left" }}>
+                  <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:12 }}>
+                    <div>
+                      <p className="kicker" style={{ margin:0 }}>
+                        {lang === "en" ? "🔒 FREE ACCOUNT LIMIT" : "🔒 GIỚI HẠN TÀI KHOẢN FREE"}
+                      </p>
+                      <h3 style={{ margin:"6px 0 0", color:"var(--red)", fontFamily:"var(--font-display)", fontSize:19, lineHeight:1.35 }}>
+                        {lang === "en"
+                          ? "Free accounts can only view 1 of the 8 sections"
+                          : "Tài khoản free chỉ xem được duy nhất 1 phần trong 8 phần"}
+                      </h3>
+                    </div>
+                    <button type="button" onClick={() => setFreeLimitModal(null)} aria-label={tt(lang,"close")}
+                      style={{ border:0, background:"none", fontSize:25, cursor:"pointer", color:"var(--ink-soft)", lineHeight:1 }}>×</button>
+                  </div>
+                  <p style={{ margin:"12px 0 14px", fontFamily:"var(--font-ui)", fontSize:13.5, lineHeight:1.6, color:"var(--ink)" }}>
+                    {lang === "en"
+                      ? (lockedLabel
+                        ? `You already used your 1 free reading on “${lockedLabel}”. Upgrade to unlock “${requestedLabel || "this section"}” and all 8 detailed sections.`
+                        : `Your free reading has already been used. Upgrade to unlock “${requestedLabel || "this section"}” and all 8 detailed sections.`)
+                      : (lockedLabel
+                        ? `Bạn đã sử dụng lượt xem miễn phí cho phần “${lockedLabel}”. Để xem phần “${requestedLabel || "này"}” và mở khóa trọn bộ 8 phần luận giải chi tiết, vui lòng nâng cấp gói tháng.`
+                        : `Tài khoản này đã sử dụng lượt xem miễn phí. Để xem phần “${requestedLabel || "này"}” và mở khóa trọn bộ 8 phần luận giải chi tiết, vui lòng nâng cấp gói tháng.`)}
+                  </p>
+                  <div style={{ padding:"13px 14px", borderRadius:10, background:"color-mix(in srgb,var(--gold) 12%,var(--card))", border:"1px solid var(--gold-line)", marginBottom:16 }}>
+                    <div style={{ display:"flex", justifyContent:"space-between", alignItems:"baseline", gap:8, marginBottom:4 }}>
+                      <strong style={{ color:"var(--red)", fontFamily:"var(--font-display)", fontSize:15 }}>
+                        {lang === "en" ? "Monthly Bundle" : "Gói Tháng Trọn Bộ"}
+                      </strong>
+                      <strong style={{ color:"var(--red)", fontFamily:"var(--font-display)", fontSize:20 }}>
+                        $9.99<span style={{ fontSize:12, fontWeight:600 }}>{lang === "en" ? "/mo" : "/tháng"}</span>
+                      </strong>
+                    </div>
+                    <p className="note" style={{ margin:0, fontSize:12.5, lineHeight:1.5 }}>
+                      {lang === "en"
+                        ? "10 full Zi Wei profiles (all 8 sections) + 4 Feng Shui analyses/month + PDF export."
+                        : "10 hồ sơ Tử Vi đầy đủ (trọn bộ 8 phần) + 4 lượt Phong Thủy mỗi tháng + xuất bản PDF."}
+                    </p>
+                  </div>
+                  <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+                    <button type="button" className="btn btn-primary"
+                      onClick={() => { setFreeLimitModal(null); openCheckout("tuviai.bundle.monthly"); }}>
+                      {tt(lang,"upgrade_button")}
+                    </button>
+                    {lockedTopic && screen === "chart" && (
+                      <button type="button" className="btn btn-ghost btn-sm"
+                        onClick={() => { setFreeLimitModal(null); handleQuestion(lockedTopic); }}>
+                        {lang === "en" ? `Re-open free section: ${lockedLabel}` : `Xem lại phần miễn phí: ${lockedLabel}`}
+                      </button>
+                    )}
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setFreeLimitModal(null)}>
+                      {tt(lang,"close")}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
           {creatingAdditionalProfile && <ProfileWizard initialValue={{ date:null, hour:null, gender:null }} loading={infoLoading}
             onCancel={() => setCreatingAdditionalProfile(false)} onSubmit={handleInfoSubmit} />}
         </div>

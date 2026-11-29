@@ -69,16 +69,21 @@ function makeRouter({ db, firebaseAuth, stripe = null, opts = {} }) {
   router.get('/subscriptions/summary', sessionAuth, async (req, res) => {
     try {
       const uid = req.auth.uid;
-      const [tuvi, tuviAnswers, phongthuy] = await Promise.all([
+      const [tuvi, tuviAnswers, phongthuy, userSnap] = await Promise.all([
         getSubscription(db, uid, 'tuvi'),
         getSubscription(db, uid, 'tuvi_answers'),
         getSubscription(db, uid, 'phongthuy'),
+        db.collection('users').doc(uid).get(),
       ]);
       const activeList = [tuvi, tuviAnswers, phongthuy].filter(s => s.isActive);
       const primary = activeList[0] || null;
       const isPaid = activeList.length > 0;
       const cancelAtPeriodEnd = activeList.some(s => Boolean(s.data?.cancelAtPeriodEnd));
       const stripeSubId = activeList.find(s => s.data?.stripeSubscriptionId)?.data?.stripeSubscriptionId || null;
+      const rawFreeAnswer = userSnap?.exists ? (userSnap.data()?.freeAnswer || null) : null;
+      const freeAnswer = rawFreeAnswer && rawFreeAnswer.qId
+        ? { profileId: rawFreeAnswer.profileId || 'current', qId: rawFreeAnswer.qId }
+        : null;
 
       res.json({
         isPaid,
@@ -90,6 +95,7 @@ function makeRouter({ db, firebaseAuth, stripe = null, opts = {} }) {
         // cancel route resolves it from the paid Stripe checkout session.
         canCancel: isPaid && !cancelAtPeriodEnd,
         hasStripeSubscription: Boolean(stripeSubId),
+        freeAnswer,
         tuvi: {
           isActive: tuvi.isActive || tuviAnswers.isActive,
           usageThisPeriod: (tuvi.isActive ? tuvi.data?.usageThisPeriod : tuviAnswers.data?.usageThisPeriod) ?? 0,
